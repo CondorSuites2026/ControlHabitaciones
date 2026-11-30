@@ -1138,8 +1138,36 @@ export default function App() {
       .sort((a, b) => parseInt(a.number) - parseInt(b.number));
   };
 
-  const articulosMinibarLista = ordenarInventarioJerarquico(inventario.filter(i => (i.category || '').toLowerCase() === 'minibar'));
-  const bebidasLista = ordenarInventarioJerarquico(inventario.filter(i => (i.category || '').toLowerCase() === 'bebida'));
+   const esProductoBebida = (item) => {
+    const cat = (item.category || '').toLowerCase();
+    const sub = (item.subcategory || '').toLowerCase();
+    const id = (item.id || '').toLowerCase();
+    const name = (item.name || '').toLowerCase();
+    if (cat === 'bebida' || sub === 'bebidas') return true;
+    return (
+      cat === 'minibar' && (
+        id.includes('agua') || id.includes('gatorade') || id.includes('pepsi') ||
+        id.includes('polar') || id.includes('redbull') || id.includes('solera') ||
+        id.includes('golden') || name.includes('agua') || name.includes('gatorade') ||
+        name.includes('pepsi') || name.includes('polar') || name.includes('redbull') ||
+        name.includes('solera') || name.includes('kolita')
+      )
+    );
+  };
+
+  const bebidasMinibarLista = ordenarInventarioJerarquico(
+    inventario.filter(i => {
+      const cat = (i.category || '').toLowerCase();
+      return (cat === 'minibar' || cat === 'bebida') && esProductoBebida(i);
+    })
+  );
+
+  const snacksMinibarLista = ordenarInventarioJerarquico(
+    inventario.filter(i => {
+      const cat = (i.category || '').toLowerCase();
+      return cat === 'minibar' && !esProductoBebida(i);
+    })
+  );
 
   return (
     <div className="app-container">
@@ -2217,41 +2245,15 @@ export default function App() {
                       })}
                     </tr>
 
-                    {/* SECCIÓN ARTÍCULOS (MINIBAR) */}
-                    {articulosMinibarLista.map(prod => (
-                      <tr key={prod.id}>
-                        <td style={{ fontWeight: 'bold', fontSize: '11px' }}>{prod.name}</td>
-                        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => {
-                          const hab = habitaciones.find(h => String(h.number) === `${pisoModalMinibar}0${n}`);
-                          const stockHab = hab?.minibar_stock || {};
-                          const qty = stockHab[prod.id] !== undefined ? stockHab[prod.id] : 0;
-                          return (
-                            <td key={n} style={{ textAlign: 'center', padding: '2px' }}>
-                              <input 
-                                type="number" 
-                                min="0" 
-                                value={qty} 
-                                onChange={(e) => {
-                                  if (!hab) return;
-                                  const nuevoVal = parseInt(e.target.value) || 0;
-                                  const minibarActualizado = { ...stockHab, [prod.id]: nuevoVal };
-                                  handleActualizarStockMinibarHabitacion(hab, minibarActualizado);
-                                }}
-                                style={{ width: '45px', textAlign: 'center', padding: '2px', fontSize: '11px', fontWeight: 'bold', border: 'none', background: 'transparent' }} 
-                              />
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-
-                    {/* FILA SEPARADORA CANTIDAD */}
-                    <tr style={{ background: '#cbd5e1' }}>
-                      <td colSpan="10" style={{ fontWeight: 'bold', textAlign: 'center', fontSize: '12px' }}>BEBIDAS / CANTIDAD</td>
+                    {/* ENCABEZADO SECCIÓN BEBIDAS */}
+                    <tr style={{ background: '#dbeafe' }}>
+                      <td colSpan="10" style={{ fontWeight: 'bold', textAlign: 'center', fontSize: '12px', color: '#1e3a8a' }}>
+                        🥤 BEBIDAS
+                      </td>
                     </tr>
 
-                    {/* SECCIÓN BEBIDAS */}
-                    {bebidasLista.map(prod => (
+                    {/* FILAS DE BEBIDAS */}
+                    {bebidasMinibarLista.map(prod => (
                       <tr key={prod.id}>
                         <td style={{ fontWeight: 'bold', fontSize: '11px' }}>{prod.name}</td>
                         {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => {
@@ -2260,17 +2262,17 @@ export default function App() {
                           const qty = stockHab[prod.id] !== undefined ? stockHab[prod.id] : 0;
                           return (
                             <td key={n} style={{ textAlign: 'center', padding: '2px' }}>
-                              <input 
-                                type="number" 
-                                min="0" 
-                                value={qty} 
+                              <input
+                                type="number"
+                                min="0"
+                                value={qty}
                                 onChange={(e) => {
                                   if (!hab) return;
                                   const nuevoVal = parseInt(e.target.value) || 0;
                                   const minibarActualizado = { ...stockHab, [prod.id]: nuevoVal };
                                   handleActualizarStockMinibarHabitacion(hab, minibarActualizado);
                                 }}
-                                style={{ width: '45px', textAlign: 'center', padding: '2px', fontSize: '11px', fontWeight: 'bold', border: 'none', background: 'transparent' }} 
+                                style={{ width: '45px', textAlign: 'center', padding: '2px', fontSize: '11px', fontWeight: 'bold', border: 'none', background: 'transparent' }}
                               />
                             </td>
                           );
@@ -2278,19 +2280,83 @@ export default function App() {
                       </tr>
                     ))}
 
-                    {/* FILA TOTAL CANTIDAD DE ARTÍCULOS */}
-                    <tr style={{ background: '#e2e8f0', fontWeight: 'bold' }}>
-                      <td style={{ textAlign: 'center' }}>CANTIDAD DE ARTICULOS</td>
+                    {/* SUBTOTAL BEBIDAS */}
+                    <tr style={{ background: '#eff6ff', fontWeight: 'bold', borderBottom: '3px solid #1e3a8a' }}>
+                      <td style={{ textAlign: 'center', color: '#1e3a8a', fontSize: '11px' }}>TOTAL BEBIDAS</td>
                       {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => {
                         const hab = habitaciones.find(h => String(h.number) === `${pisoModalMinibar}0${n}`);
                         const stockHab = hab?.minibar_stock || {};
-                        
-                        const totalHab = inventario.reduce((acc, prod) => {
-                          return acc + (parseInt(stockHab[prod.id]) || 0);
-                        }, 0);
-
+                        const totalBebidas = bebidasMinibarLista.reduce((acc, prod) => acc + (parseInt(stockHab[prod.id]) || 0), 0);
                         return (
                           <td key={n} style={{ textAlign: 'center', color: '#1e3a8a', fontSize: '12px' }}>
+                            {totalBebidas}
+                          </td>
+                        );
+                      })}
+                    </tr>
+
+                    {/* ENCABEZADO SECCIÓN SNACKS Y DULCES */}
+                    <tr style={{ background: '#fef3c7' }}>
+                      <td colSpan="10" style={{ fontWeight: 'bold', textAlign: 'center', fontSize: '12px', color: '#92400e' }}>
+                        🍫 SNACKS Y DULCES
+                      </td>
+                    </tr>
+
+                    {/* FILAS DE SNACKS Y DULCES */}
+                    {snacksMinibarLista.map(prod => (
+                      <tr key={prod.id}>
+                        <td style={{ fontWeight: 'bold', fontSize: '11px' }}>{prod.name}</td>
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => {
+                          const hab = habitaciones.find(h => String(h.number) === `${pisoModalMinibar}0${n}`);
+                          const stockHab = hab?.minibar_stock || {};
+                          const qty = stockHab[prod.id] !== undefined ? stockHab[prod.id] : 0;
+                          return (
+                            <td key={n} style={{ textAlign: 'center', padding: '2px' }}>
+                              <input
+                                type="number"
+                                min="0"
+                                value={qty}
+                                onChange={(e) => {
+                                  if (!hab) return;
+                                  const nuevoVal = parseInt(e.target.value) || 0;
+                                  const minibarActualizado = { ...stockHab, [prod.id]: nuevoVal };
+                                  handleActualizarStockMinibarHabitacion(hab, minibarActualizado);
+                                }}
+                                style={{ width: '45px', textAlign: 'center', padding: '2px', fontSize: '11px', fontWeight: 'bold', border: 'none', background: 'transparent' }}
+                              />
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+
+                    {/* SUBTOTAL SNACKS */}
+                    <tr style={{ background: '#fffbeb', fontWeight: 'bold', borderBottom: '3px solid #92400e' }}>
+                      <td style={{ textAlign: 'center', color: '#92400e', fontSize: '11px' }}>TOTAL SNACKS</td>
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => {
+                        const hab = habitaciones.find(h => String(h.number) === `${pisoModalMinibar}0${n}`);
+                        const stockHab = hab?.minibar_stock || {};
+                        const totalSnacks = snacksMinibarLista.reduce((acc, prod) => acc + (parseInt(stockHab[prod.id]) || 0), 0);
+                        return (
+                          <td key={n} style={{ textAlign: 'center', color: '#92400e', fontSize: '12px' }}>
+                            {totalSnacks}
+                          </td>
+                        );
+                      })}
+                    </tr>
+
+                    {/* FILA TOTAL GENERAL DE ARTÍCULOS */}
+                    <tr style={{ background: '#e2e8f0', fontWeight: 'bold' }}>
+                      <td style={{ textAlign: 'center', fontSize: '12px' }}>TOTAL GENERAL ARTÍCULOS</td>
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => {
+                        const hab = habitaciones.find(h => String(h.number) === `${pisoModalMinibar}0${n}`);
+                        const stockHab = hab?.minibar_stock || {};
+                        const totalHab = [...bebidasMinibarLista, ...snacksMinibarLista].reduce(
+                          (acc, prod) => acc + (parseInt(stockHab[prod.id]) || 0),
+                          0
+                        );
+                        return (
+                          <td key={n} style={{ textAlign: 'center', color: '#0f172a', fontSize: '13px' }}>
                             {totalHab}
                           </td>
                         );
