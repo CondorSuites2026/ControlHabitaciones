@@ -133,6 +133,9 @@ export default function App() {
   const [mostrarReporteAlmacenFaltantes, setMostrarReporteAlmacenFaltantes] = useState(false);
   const [mostrarReporteRecepcion, setMostrarReporteRecepcion] = useState(false);
   const [filtroFechaEvidencia, setFiltroFechaEvidencia] = useState('todos'); // 'dia' | 'semana' | 'mes' | 'todos'
+  const [mostrarModalEvidencias, setMostrarModalEvidencias] = useState(false);
+  const [filtroHabitacionEvidencia, setFiltroHabitacionEvidencia] = useState('');
+  const [filtroAsistenteEvidencia, setFiltroAsistenteEvidencia] = useState('');
 
   // 🔘 Estado para el selector de turnos en recepción
   const [turnoSeleccionadoRecepcion, setTurnoSeleccionadoRecepcion] = useState('todos');
