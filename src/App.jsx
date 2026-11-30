@@ -135,7 +135,11 @@ export default function App() {
   const [mostrarModalEvidencias, setMostrarModalEvidencias] = useState(false);
   const [filtroHabitacionEvidencia, setFiltroHabitacionEvidencia] = useState('');
   const [filtroAsistenteEvidencia, setFiltroAsistenteEvidencia] = useState('');
-  
+  const [mostrarModalEvidencias, setMostrarModalEvidencias] = useState(false);
+  const [filtroHabitacionEvidencia, setFiltroHabitacionEvidencia] = useState('');
+  const [filtroAsistenteEvidencia, setFiltroAsistenteEvidencia] = useState('');
+  const [filtroFechaEvidencia, setFiltroFechaEvidencia] = useState('todos'); // 'dia' | 'semana' | 'mes' | 'todos'
+
   // 🔘 Estado para el selector de turnos en recepción
   const [turnoSeleccionadoRecepcion, setTurnoSeleccionadoRecepcion] = useState('todos');
 
@@ -2649,26 +2653,40 @@ export default function App() {
         </span>
       </div>
 
-      {/* FILTROS SECUNDARIOS: HABITACIÓN Y ASISTENTE */}
+      {/* FILTROS: FECHA DE REGISTRO, HABITACIÓN Y ASISTENTE */}
       <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap', background: '#f8fafc', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
         <div style={{ flex: 1, minWidth: '160px' }}>
+          <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Fecha de Registro:</label>
+          <select
+            value={filtroFechaEvidencia}
+            onChange={(e) => setFiltroFechaEvidencia(e.target.value)}
+            style={{ padding: '6px', fontSize: '12px', fontWeight: 'bold', background: '#fff' }}
+          >
+            <option value="todos">🗓️ Todos los Registros</option>
+            <option value="dia">📅 Día (Hoy)</option>
+            <option value="semana">📆 Semana (Últimos 7 días)</option>
+            <option value="mes">🗓️ Mes (Mes actual)</option>
+          </select>
+        </div>
+
+        <div style={{ flex: 1, minWidth: '160px' }}>
           <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Buscar Habitación:</label>
-          <input 
-            type="text" 
-            placeholder="Ej: 305" 
-            value={filtroHabitacionEvidencia} 
-            onChange={(e) => setFiltroHabitacionEvidencia(e.target.value)} 
+          <input
+            type="text"
+            placeholder="Ej: 305"
+            value={filtroHabitacionEvidencia}
+            onChange={(e) => setFiltroHabitacionEvidencia(e.target.value)}
             style={{ padding: '6px', fontSize: '12px' }}
           />
         </div>
 
         <div style={{ flex: 1, minWidth: '180px' }}>
           <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Buscar Asistente:</label>
-          <input 
-            type="text" 
-            placeholder="Ej: Daimar" 
-            value={filtroAsistenteEvidencia} 
-            onChange={(e) => setFiltroAsistenteEvidencia(e.target.value)} 
+          <input
+            type="text"
+            placeholder="Ej: Daimar"
+            value={filtroAsistenteEvidencia}
+            onChange={(e) => setFiltroAsistenteEvidencia(e.target.value)}
             style={{ padding: '6px', fontSize: '12px' }}
           />
         </div>
@@ -2677,10 +2695,32 @@ export default function App() {
       {/* GRILLA DE EVIDENCIAS */}
       <div style={{ maxHeight: '450px', overflowY: 'auto', marginBottom: '20px' }}>
         {(() => {
-          // 🟢 Extraer directamente desde el historial de reportes de consumo
-          const reportesConEvidencia = obtenerReportesFiltradosSupervisores().filter(rep => {
+          const ahora = new Date();
+          const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 0, 0, 0);
+          const finHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 23, 59, 59);
+          const hace7Dias = new Date(ahora.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+          const baseReportes = filtroFechaEvidencia === 'todos'
+            ? reportesHistorial
+            : obtenerReportesFiltradosSupervisores();
+
+          const reportesConEvidencia = baseReportes.filter(rep => {
             const ev = rep.evidencia || rep.reporte?.evidencia;
             if (!ev || !ev.url) return false;
+
+            if (filtroFechaEvidencia !== 'todos' && rep.fecha) {
+              const fechaRep = new Date(rep.fecha);
+              if (filtroFechaEvidencia === 'dia') {
+                if (!(fechaRep >= inicioHoy && fechaRep <= finHoy)) return false;
+              } else if (filtroFechaEvidencia === 'semana') {
+                if (!(fechaRep >= hace7Dias)) return false;
+              } else if (filtroFechaEvidencia === 'mes') {
+                const mismoMes =
+                  fechaRep.getMonth() === ahora.getMonth() &&
+                  fechaRep.getFullYear() === ahora.getFullYear();
+                if (!mismoMes) return false;
+              }
+            }
 
             if (filtroHabitacionEvidencia.trim() !== '') {
               if (!String(rep.habitacion).includes(filtroHabitacionEvidencia.trim())) return false;
