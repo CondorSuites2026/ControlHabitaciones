@@ -1039,30 +1039,30 @@ export default function App() {
     }
   };
 
-  const handleCambiarEstadoHabitacion = async (roomItem, nuevoEstado) => {
-    try {
-      const targetId = String(roomItem.id);
-      await fetch(`${supabaseUrl}/rest/v1/habitaciones?id=eq.${targetId}`, {
-        method: 'PATCH',
-        headers: { 'apikey': supabaseAnonKey, 'Authorization': `Bearer ${supabaseAnonKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          status: nuevoEstado
-        })
-      });
-
-      setHabitaciones(prev => prev.map(h => h.id === targetId || h.number === roomItem.number ? {
-        ...h,
-        status: nuevoEstado,
-        servicio_solicitado: nuevoEstado === 'Disponible' || nuevoEstado === 'Sucia' ? false : h.servicio_solicitado
-      } : h));
-
-      setRoomToEditStatus(null);
-      await fetchHabitacionesSilencioso();
-      alert(`✅ Habitación ${roomItem.number} actualizada a: ${nuevoEstado}`);
-    } catch (e) {
-      alert('Error al actualizar estado.');
-    }
+  const handleCambiarEstadoHabitacion = async (room, nuevoEstado, extras = {}) => {
+  const payload = {
+    status: nuevoEstado,
+    ...extras,
   };
+
+  // Actualiza en Supabase
+  const { error } = await supabase
+    .from('habitaciones')
+    .update(payload)
+    .eq('id', room.id);
+
+  if (error) {
+    console.error('Error actualizando habitación:', error);
+    return;
+  }
+
+  // Actualiza estado local
+  setHabitaciones(prev =>
+    prev.map(h => (h.id === room.id ? { ...h, ...payload } : h))
+  );
+
+  setRoomToEditStatus(null);
+};
 
   const habitacionesPendientes = habitaciones.filter(h => {
     const st = (h.status || '').toLowerCase();
@@ -1328,6 +1328,8 @@ export default function App() {
                         if (!hab) return <td key={numCol} style={{ background: '#f8fafc' }}></td>;
                         const badgeClass = getStatusClass(hab.status);
                         const esAlerta = (hab.status || '').toLowerCase().includes('por facturar');
+                        const esSucia = (hab.status || '').toLowerCase() === 'sucia';
+                        const badgeSucia = esSucia ? hab.marca_sucia : null; // 'G' o 'NG'
 
                         return (
                           <td 
@@ -1339,6 +1341,27 @@ export default function App() {
                             className={`${badgeClass} ${esAlerta ? 'alerta-parpadeante' : ''}`}
                             style={{ cursor: 'pointer', height: '70px', verticalAlign: 'top', position: 'relative' }}>
                             
+                            {badgeSucia && (
+                              <span
+                                title={badgeSucia === 'G' ? 'Sucia - Garantizada' : 'Sucia - No Garantizada'}
+                                style={{
+                                  position: 'absolute',
+                                  top: '4px',
+                                  left: '6px',
+                                  background: badgeSucia === 'G' ? '#1e3a8a' : '#9d174d',
+                                  color: '#ffffff',
+                                  fontWeight: '900',
+                                  fontSize: '11px',
+                                  lineHeight: '1',
+                                  padding: '2px 5px',
+                                  borderRadius: '4px',
+                                  border: '1px solid #ffffff',
+                                  boxShadow: '0 1px 2px rgba(0,0,0,0.2)'
+                                }}>
+                                {badgeSucia}
+                              </span>
+                            )}
+
                             {hab.servicio_solicitado && (
                               <span 
                                 title="Solicitud de Servicio Activa"
@@ -1360,7 +1383,7 @@ export default function App() {
                               </span>
                             )}
 
-                            <div style={{ fontWeight: 'bold' }}>{hab.number} / {(hab.type || '').substring(0,3)}</div>
+                            <div style={{ fontWeight: 'bold', marginTop: badgeSucia ? '14px' : '0' }}>{hab.number} / {(hab.type || '').substring(0,3)}</div>
                             <div style={{ fontSize: '10px', marginTop: '4px', fontWeight: 'bold' }}>{hab.status}</div>
                             {hab.amount > 0 && (
                               <div style={{ fontSize: '11px', fontWeight: 'bold', marginTop: '2px' }}>
@@ -1463,19 +1486,22 @@ export default function App() {
           <div className="modal-overlay">
             <div className="modal-card">
               <h3 style={{ margin: '0 0 12px 0', fontSize: '18px' }}>🏨 Gestionar Habitación {roomToEditStatus.number}</h3>
-              <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '16px' }}>Estado actual: <strong>{roomToEditStatus.status}</strong></p>
-              
+              <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '16px' }}>
+                Estado actual: <strong>{roomToEditStatus.status}</strong>
+                {roomToEditStatus.marca_sucia ? ` (${roomToEditStatus.marca_sucia})` : ''}
+              </p>
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {((roomToEditStatus.status || '').toLowerCase().includes('ocupada')) && (
-                  <button 
-                    onClick={() => handleToggleServicioHabitacion(roomToEditStatus)} 
-                    style={{ 
-                      background: roomToEditStatus.servicio_solicitado ? '#61ee8e' : '#f4ce8d', 
-                      color: '#fff', 
-                      padding: '12px', 
-                      borderRadius: '8px', 
-                      fontWeight: 'bold', 
-                      border: 'none', 
+                  <button
+                    onClick={() => handleToggleServicioHabitacion(roomToEditStatus)}
+                    style={{
+                      background: roomToEditStatus.servicio_solicitado ? '#61ee8e' : '#f4ce8d',
+                      color: '#fff',
+                      padding: '12px',
+                      borderRadius: '8px',
+                      fontWeight: 'bold',
+                      border: 'none',
                       cursor: 'pointer',
                       fontSize: '13px',
                       marginBottom: '8px',
@@ -1485,25 +1511,72 @@ export default function App() {
                   </button>
                 )}
 
-                <button className="primary" onClick={() => handleCambiarEstadoHabitacion(roomToEditStatus, 'Ocupada')} style={{ background: '#0284c7' }}>
+                <button
+                  className="primary"
+                  onClick={() => handleCambiarEstadoHabitacion(roomToEditStatus, 'Ocupada', { marca_sucia: null })}
+                  style={{ background: '#0284c7' }}
+                >
                   Marcar como OCUPADA
                 </button>
-                <button className="primary" onClick={() => handleCambiarEstadoHabitacion(roomToEditStatus, 'Garantizada')} style={{ background: '#ca7814' }}>
-                  Marcar como GARANTIZADA
+
+                <button
+                  className="primary"
+                  onClick={() => {
+                    const esSuciaActual = (roomToEditStatus.status || '').toLowerCase() === 'sucia';
+                    if (esSuciaActual) {
+                      handleCambiarEstadoHabitacion(roomToEditStatus, 'Sucia', { marca_sucia: 'G' });
+                    } else {
+                      handleCambiarEstadoHabitacion(roomToEditStatus, 'Garantizada', { marca_sucia: null });
+                    }
+                  }}
+                  style={{ background: '#ca7814' }}
+                >
+                  Marcar como GARANTIZADA {(roomToEditStatus.status || '').toLowerCase() === 'sucia' ? '(Sucia · G)' : ''}
                 </button>
-                <button className="primary" onClick={() => handleCambiarEstadoHabitacion(roomToEditStatus, 'Reservada')} style={{ background: '#fda3d2', color: '#831843' }}>
-                  Marcar como RESERVADA
+
+                <button
+                  className="primary"
+                  onClick={() => {
+                    const esSuciaActual = (roomToEditStatus.status || '').toLowerCase() === 'sucia';
+                    if (esSuciaActual) {
+                      handleCambiarEstadoHabitacion(roomToEditStatus, 'Sucia', { marca_sucia: 'NG' });
+                    } else {
+                      handleCambiarEstadoHabitacion(roomToEditStatus, 'Reservada', { marca_sucia: null });
+                    }
+                  }}
+                  style={{ background: '#fda3d2', color: '#831843' }}
+                >
+                  Marcar como RESERVADA {(roomToEditStatus.status || '').toLowerCase() === 'sucia' ? '(Sucia · NG)' : ''}
                 </button>
-                <button className="primary" onClick={() => handleCambiarEstadoHabitacion(roomToEditStatus, 'Sucia')} style={{ background: '#e1b32a', color: '#713f12' }}>
+
+                <button
+                  className="primary"
+                  onClick={() => handleCambiarEstadoHabitacion(roomToEditStatus, 'Sucia', { marca_sucia: null })}
+                  style={{ background: '#e1b32a', color: '#713f12' }}
+                >
                   Marcar como SUCIA
                 </button>
-                <button className="primary" onClick={() => handleCambiarEstadoHabitacion(roomToEditStatus, 'Bloqueada')} style={{ background: '#c01818' }}>
+
+                <button
+                  className="primary"
+                  onClick={() => handleCambiarEstadoHabitacion(roomToEditStatus, 'Bloqueada', { marca_sucia: null })}
+                  style={{ background: '#c01818' }}
+                >
                   Marcar como BLOQUEADA
                 </button>
-                <button className="primary" onClick={() => handleCambiarEstadoHabitacion(roomToEditStatus, 'Disponible')} style={{ background: '#2a9976' }}>
+
+                <button
+                  className="primary"
+                  onClick={() => handleCambiarEstadoHabitacion(roomToEditStatus, 'Disponible', { marca_sucia: null })}
+                  style={{ background: '#2a9976' }}
+                >
                   Marcar como DISPONIBLE
                 </button>
-                <button onClick={() => setRoomToEditStatus(null)} style={{ background: '#cbd5e1', border: 'none', padding: '12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', marginTop: '8px' }}>
+
+                <button
+                  onClick={() => setRoomToEditStatus(null)}
+                  style={{ background: '#cbd5e1', border: 'none', padding: '12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', marginTop: '8px' }}
+                >
                   Cancelar
                 </button>
               </div>
@@ -2468,7 +2541,7 @@ export default function App() {
                             </button>
                           )}
                           {((h.status || '').toLowerCase().includes('sucia')) && (
-                            <button onClick={() => handleCambiarEstadoHabitacion(h, 'Disponible')} style={{ background: '#059669', color: '#fff', border: 'none', padding: '6px 10px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '11px' }}>
+                            <button onClick={() => handleCambiarEstadoHabitacion(h, 'Disponible', { marca_sucia: null })} style={{ background: '#059669', color: '#fff', border: 'none', padding: '6px 10px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '11px' }}>
                               Marcar Limpia (Disponible)
                             </button>
                           )}
