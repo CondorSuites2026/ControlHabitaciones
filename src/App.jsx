@@ -2402,7 +2402,18 @@ const calcularListadoReposicionConsolidado = () => {
                   </table>
                 </div>
               )}
-
+            <div style={{ display: 'flex', gap: '8px' }}>
+                <button onClick={() => window.print()} className="primary" style={{ flex: 1, background: '#7c3aed' }}>
+                  🖨️ Imprimir / Guardar Reporte de Almacén
+                </button>
+                <button onClick={() => setMostrarReporteAlmacenFaltantes(false)} style={{ background: '#cbd5e1', border: 'none', padding: '12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        
         {/* REPORTE FLOTANTE: REPOSICIÓN DETALLADA POR HABITACIÓN */}
         {mostrarReporteHabitaciones && (
           <div className="modal-overlay">
