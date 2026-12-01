@@ -1341,26 +1341,27 @@ export default function App() {
                             className={`${badgeClass} ${esAlerta ? 'alerta-parpadeante' : ''}`}
                             style={{ cursor: 'pointer', height: '70px', verticalAlign: 'top', position: 'relative' }}>
                             
-                            {badgeSucia && (
-                              <span
-                                title={badgeSucia === 'G' ? 'Sucia - Garantizada' : 'Sucia - No Garantizada'}
-                                style={{
-                                  position: 'absolute',
-                                  top: '4px',
-                                  left: '6px',
-                                  background: badgeSucia === 'G' ? '#1e3a8a' : '#9d174d',
-                                  color: '#ffffff',
-                                  fontWeight: '900',
-                                  fontSize: '11px',
-                                  lineHeight: '1',
-                                  padding: '2px 5px',
-                                  borderRadius: '4px',
-                                  border: '1px solid #ffffff',
-                                  boxShadow: '0 1px 2px rgba(0,0,0,0.2)'
-                                }}>
-                                {badgeSucia}
-                              </span>
-                            )}
+                           {badgeSucia && (
+  <span
+    title={badgeSucia === 'G' ? 'Sucia - Garantizada' : 'Sucia - No Garantizada'}
+    style={{
+      position: 'absolute',
+      top: '4px',
+      right: '6px',
+      background: badgeSucia === 'G' ? '#1e3a8a' : '#9d174d',
+      color: '#ffffff',
+      fontWeight: '900',
+      fontSize: '11px',
+      lineHeight: '1',
+      padding: '2px 5px',
+      borderRadius: '4px',
+      border: '1px solid #ffffff',
+      boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
+      zIndex: 2
+    }}>
+    {badgeSucia}
+  </span>
+)}
 
                             {hab.servicio_solicitado && (
                               <span 
@@ -1383,7 +1384,9 @@ export default function App() {
                               </span>
                             )}
 
-                            <div style={{ fontWeight: 'bold', marginTop: badgeSucia ? '14px' : '0' }}>{hab.number} / {(hab.type || '').substring(0,3)}</div>
+                            <div style={{ fontWeight: 'bold', marginTop: badgeSucia || hab.servicio_solicitado ? '16px' : '0' }}>
+                             {hab.number} / {(hab.type || '').substring(0,3)}
+                              </div>
                             <div style={{ fontSize: '10px', marginTop: '4px', fontWeight: 'bold' }}>{hab.status}</div>
                             {hab.amount > 0 && (
                               <div style={{ fontSize: '11px', fontWeight: 'bold', marginTop: '2px' }}>
