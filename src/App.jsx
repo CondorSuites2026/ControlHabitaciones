@@ -1358,27 +1358,27 @@ export default function App() {
                             className={`${badgeClass} ${esAlerta ? 'alerta-parpadeante' : ''}`}
                             style={{ cursor: 'pointer', height: '70px', verticalAlign: 'top', position: 'relative' }}>
                             
-                           {badgeSucia && (
-  <span
-    title={badgeSucia === 'G' ? 'Sucia - Garantizada' : 'Sucia - No Garantizada'}
-    style={{
-      position: 'absolute',
-      top: '4px',
-      right: '6px',
-      background: badgeSucia === 'G' ? '#1e3a8a' : '#9d174d',
-      color: '#ffffff',
-      fontWeight: '900',
-      fontSize: '11px',
-      lineHeight: '1',
-      padding: '2px 5px',
-      borderRadius: '4px',
-      border: '1px solid #ffffff',
-      boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
-      zIndex: 2
-    }}>
-    {badgeSucia}
-  </span>
-)}
+                          {badgeSucia && (
+                            <span
+                              title={badgeSucia === 'G' ? 'Sucia - Garantizada' : 'Sucia - No Garantizada'}
+                              style={{
+                                position: 'absolute',
+                                top: '4px',
+                                right: '6px',
+                                background: badgeSucia === 'G' ? '#f6ab29' : '#f472b6',
+                                color: badgeSucia === 'G' ? '#ffffff' : '#831843',
+                                fontWeight: '900',
+                                fontSize: '11px',
+                                lineHeight: '1',
+                                padding: '2px 5px',
+                                borderRadius: '4px',
+                                border: '1px solid rgba(255,255,255,0.85)',
+                                boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
+                                zIndex: 2
+                              }}>
+                              {badgeSucia}
+                            </span>
+                          )}
 
                             {hab.servicio_solicitado && (
                               <span 
@@ -2561,8 +2561,27 @@ export default function App() {
                             </button>
                           )}
                           {((h.status || '').toLowerCase().includes('sucia')) && (
-                            <button onClick={() => handleCambiarEstadoHabitacion(h, 'Disponible', { marca_sucia: null })} style={{ background: '#059669', color: '#fff', border: 'none', padding: '6px 10px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '11px' }}>
-                              Marcar Limpia (Disponible)
+                            <button
+                              onClick={() => {
+                                const estadoDestino =
+                                  h.marca_sucia === 'G'
+                                    ? 'Garantizada'
+                                    : h.marca_sucia === 'NG'
+                                    ? 'Reservada'
+                                    : 'Disponible';
+                                handleCambiarEstadoHabitacion(h, estadoDestino, { marca_sucia: null });
+                              }}
+                              style={{
+                                background: '#059669',
+                                color: '#fff',
+                                border: 'none',
+                                padding: '6px 10px',
+                                borderRadius: '4px',
+                                cursor: 'pointer',
+                                fontWeight: 'bold',
+                                fontSize: '11px'
+                              }}>
+                              Marcar Limpia {h.marca_sucia === 'G' ? '(Garantizada)' : h.marca_sucia === 'NG' ? '(No Garantizada)' : '(Disponible)'}
                             </button>
                           )}
                           {((h.status || '').toLowerCase().includes('reservada')) && (
