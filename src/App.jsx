@@ -128,6 +128,10 @@ export default function App() {
   const [pisoModalMinibar, setPisoModalMinibar] = useState('3');
   const [filtroTiempo, setFiltroTiempo] = useState('dia');
   const [mostrarReporteFlotante, setMostrarReporteFlotante] = useState(false);
+  const hoyISO = new Date().toISOString().split('T')[0]; // 'YYYY-MM-DD'
+  const mesActualISO = new Date().toISOString().slice(0, 7); // 'YYYY-MM'
+  const [fechaSemanaConsolidado, setFechaSemanaConsolidado] = useState(hoyISO);
+  const [mesConsolidado, setMesConsolidado] = useState(mesActualISO);
   const [mostrarReporteHabitaciones, setMostrarReporteHabitaciones] = useState(false);
   const [mostrarControlMinibar, setMostrarControlMinibar] = useState(false);
   const [mostrarReporteAlmacenFaltantes, setMostrarReporteAlmacenFaltantes] = useState(false);
@@ -1138,6 +1142,77 @@ export default function App() {
       };
     });
   };
+  const obtenerReportesConsolidadoPorFecha = () => {
+  const ahora = new Date();
+  const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 0, 0, 0, 0);
+  const finHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 23, 59, 59, 999);
+
+  // Calcular inicio (Lunes) y fin (Domingo) de la semana elegida
+  const [anioS, mesS, diaS] = (fechaSemanaConsolidado || hoyISO).split('-').map(Number);
+  const fechaBaseSemana = new Date(anioS, (mesS || 1) - 1, diaS || 1, 12, 0, 0);
+  const diaSemana = fechaBaseSemana.getDay(); // 0 = Dom, 1 = Lun ... 6 = Sab
+  const diffLunes = diaSemana === 0 ? -6 : 1 - diaSemana;
+
+  const inicioSemana = new Date(fechaBaseSemana);
+  inicioSemana.setDate(fechaBaseSemana.getDate() + diffLunes);
+  inicioSemana.setHours(0, 0, 0, 0);
+
+  const finSemana = new Date(inicioSemana);
+  finSemana.setDate(inicioSemana.getDate() + 6);
+  finSemana.setHours(23, 59, 59, 999);
+
+  // Calcular rango del mes elegido ('YYYY-MM')
+  const [anioM, mesM] = (mesConsolidado || mesActualISO).split('-').map(Number);
+  const inicioMes = new Date(anioM, (mesM || 1) - 1, 1, 0, 0, 0, 0);
+  const finMes = new Date(anioM, mesM || 1, 0, 23, 59, 59, 999);
+
+  return reportesHistorial.filter(rep => {
+    if (pisosupervisores !== 'todos') {
+      const habStr = String(rep.habitacion || '');
+      const pisoHab = habStr.length === 4 ? parseInt(habStr.substring(0, 2), 10) : parseInt(habStr.substring(0, 1), 10);
+      if (pisoHab !== parseInt(pisosupervisores, 10)) return false;
+    }
+
+    if (!rep.fecha) return true;
+    const fechaRep = new Date(rep.fecha);
+
+    if (filtroTiempo === 'dia') {
+      return fechaRep >= inicioHoy && fechaRep <= finHoy;
+    }
+    if (filtroTiempo === 'semana') {
+      return fechaRep >= inicioSemana && fechaRep <= finSemana;
+    }
+    if (filtroTiempo === 'mes') {
+      return fechaRep >= inicioMes && fechaRep <= finMes;
+    }
+    return true; // 'todos_historico'
+  });
+};
+
+const calcularListadoReposicionConsolidado = () => {
+  const filtrados = obtenerReportesConsolidadoPorFecha();
+  const acumuladoItems = {};
+
+  filtrados.forEach(rep => {
+    const desglose = rep.desglose || {};
+    Object.entries(desglose).forEach(([idItem, qty]) => {
+      if (qty > 0) {
+        acumuladoItems[idItem] = (acumuladoItems[idItem] || 0) + qty;
+      }
+    });
+  });
+
+  return Object.entries(acumuladoItems).map(([idItem, totalQty]) => {
+    const prod = inventario.find(i => i.id === idItem);
+    return {
+      id: idItem,
+      nombre: prod?.name || idItem,
+      categoria: prod?.category || 'minibar',
+      totalFaltante: totalQty
+    };
+  });
+};
+
 
   const obtenerHabitacionesAmaLlaves = () => {
     return habitaciones
@@ -2049,76 +2124,138 @@ export default function App() {
 
         {/* REPORTE FLOTANTE: GENERAL CONSOLIDADO */}
         {mostrarReporteFlotante && (
-          <div className="modal-overlay">
-            <div className="modal-card" style={{ maxWidth: '700px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #1e3a8a', paddingBottom: '10px', marginBottom: '16px' }}>
-                <h3 style={{ margin: 0, fontSize: '18px', color: '#1e3a8a' }}>📊 Reporte General Consolidado de Consumo</h3>
-                <span style={{ fontSize: '12px', fontWeight: 'bold', background: '#fef08a', padding: '4px 8px', borderRadius: '4px' }}>
-                  {pisosupervisores === 'todos' ? '🌐 Todos los Pisos' : `Piso ${pisosupervisores}`} — {filtroTiempo.toUpperCase()}
-                </span>
-              </div>
+  <div className="modal-overlay">
+    <div className="modal-card" style={{ maxWidth: '760px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #1e3a8a', paddingBottom: '10px', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+        <h3 style={{ margin: 0, fontSize: '18px', color: '#1e3a8a' }}>📊 Reporte General Consolidado de Consumo</h3>
+        <span style={{ fontSize: '12px', fontWeight: 'bold', background: '#fef08a', padding: '4px 8px', borderRadius: '4px' }}>
+          {pisosupervisores === 'todos' ? '🌐 Todos los Pisos' : `Piso ${pisosupervisores}`} —{' '}
+          {filtroTiempo === 'mes' ? `MES (${mesConsolidado})` : filtroTiempo === 'semana' ? `SEMANA (${fechaSemanaConsolidado})` : filtroTiempo.toUpperCase()}
+        </span>
+      </div>
 
-              <h4 style={{ fontSize: '14px', margin: '0 0 8px 0', textTransform: 'uppercase', color: '#0f172a' }}>📦 Listado General de Reposición:</h4>
-              {calcularListadoReposicion().length === 0 ? (
-                <p style={{ fontSize: '13px', color: '#64748b', fontStyle: 'italic', marginBottom: '20px' }}>No hay consumos registrados para la selección en el período indicado.</p>
-              ) : (
-                <table style={{ marginBottom: '20px' }}>
-                  <thead>
-                    <tr>
-                      <th>Producto</th>
-                      <th>Categoría</th>
-                      <th style={{ textAlign: 'center' }}>Total a RepONER</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {calcularListadoReposicion().map(item => (
-                      <tr key={item.id}>
-                        <td><strong>{item.nombre}</strong></td>
-                        <td style={{ textTransform: 'capitalize' }}>{item.categoria}</td>
-                        <td style={{ textAlign: 'center', fontWeight: 'bold', color: '#059669', fontSize: '14px' }}>{item.totalFaltante} unidades</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+      {/* BARRA DE PERÍODO Y CALENDARIO */}
+      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end', background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', marginBottom: '16px' }}>
+        <div style={{ minWidth: '170px' }}>
+          <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px', color: '#334155' }}>Tipo de Período:</label>
+          <select
+            value={filtroTiempo}
+            onChange={(e) => setFiltroTiempo(e.target.value)}
+            style={{ padding: '6px 8px', fontSize: '12px', fontWeight: 'bold', background: '#fff' }}
+          >
+            <option value="dia">📅 Diario (Hoy)</option>
+            <option value="semana">📆 Semana (Elegir en calendario)</option>
+            <option value="mes">🗓️ Mes (Elegir mes/año)</option>
+            <option value="todos_historico">📚 Histórico Completo</option>
+          </select>
+        </div>
 
-              <h4 style={{ fontSize: '14px', margin: '0 0 8px 0', textTransform: 'uppercase', color: '#0f172a' }}>📋 Historial de Check-Outs del Período:</h4>
-              <div style={{ maxHeight: '200px', overflowY: 'auto', marginBottom: '20px' }}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Hab.</th>
-                      <th>Encargado/a</th>
-                      <th>Turno</th>
-                      <th>Fecha</th>
-                      <th>Total USD</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {obtenerReportesFiltradosSupervisores().map((rep, idx) => (
-                      <tr key={idx}>
-                        <td><strong>Hab. {rep.habitacion}</strong></td>
-                        <td>{rep.asistente}</td>
-                        <td><small style={{ fontWeight: 'bold', color: '#1d4ed8' }}>{rep.turno || 'N/A'}</small></td>
-                        <td>{new Date(rep.fecha).toLocaleString()}</td>
-                        <td><strong>${(rep.total_usd || 0).toFixed(2)}</strong></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button onClick={() => window.print()} className="primary" style={{ flex: 1, background: '#1e3a8a' }}>
-                  🖨️ Imprimir / Guardar PDF
-                </button>
-                <button onClick={() => setMostrarReporteFlotante(false)} style={{ background: '#cbd5e1', border: 'none', padding: '12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>
-                  Cerrar
-                </button>
-              </div>
-            </div>
+        {filtroTiempo === 'semana' && (
+          <div style={{ minWidth: '185px' }}>
+            <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px', color: '#1e3a8a' }}>
+              Fecha de la Semana:
+            </label>
+            <input
+              type="date"
+              value={fechaSemanaConsolidado}
+              onChange={(e) => setFechaSemanaConsolidado(e.target.value)}
+              style={{ padding: '6px 8px', fontSize: '12px', fontWeight: 'bold', background: '#fff' }}
+            />
           </div>
         )}
+
+        {filtroTiempo === 'mes' && (
+          <div style={{ minWidth: '185px' }}>
+            <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px', color: '#1e3a8a' }}>
+              Seleccionar Mes y Año:
+            </label>
+            <input
+              type="month"
+              value={mesConsolidado}
+              onChange={(e) => setMesConsolidado(e.target.value)}
+              style={{ padding: '6px 8px', fontSize: '12px', fontWeight: 'bold', background: '#fff' }}
+            />
+          </div>
+        )}
+      </div>
+
+      <h4 style={{ fontSize: '14px', margin: '0 0 8px 0', textTransform: 'uppercase', color: '#0f172a' }}>📦 Listado General de Reposición:</h4>
+      {calcularListadoReposicionConsolidado().length === 0 ? (
+        <p style={{ fontSize: '13px', color: '#64748b', fontStyle: 'italic', marginBottom: '20px' }}>
+          No hay consumos registrados para la selección en el período indicado.
+        </p>
+      ) : (
+        <table style={{ marginBottom: '20px' }}>
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th>Categoría</th>
+              <th style={{ textAlign: 'center' }}>Total a Reponer</th>
+            </tr>
+          </thead>
+          <tbody>
+            {calcularListadoReposicionConsolidado().map(item => (
+              <tr key={item.id}>
+                <td><strong>{item.nombre}</strong></td>
+                <td style={{ textTransform: 'capitalize' }}>{item.categoria}</td>
+                <td style={{ textAlign: 'center', fontWeight: 'bold', color: '#059669', fontSize: '14px' }}>
+                  {item.totalFaltante} unidades
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <h4 style={{ fontSize: '14px', margin: '0 0 8px 0', textTransform: 'uppercase', color: '#0f172a' }}>📋 Historial de Check-Outs del Período:</h4>
+      <div style={{ maxHeight: '220px', overflowY: 'auto', marginBottom: '20px' }}>
+        <table>
+          <thead>
+            <tr>
+              <th>Hab.</th>
+              <th>Encargado/a</th>
+              <th>Turno</th>
+              <th>Fecha</th>
+              <th>Consumo / Desglose</th>
+              <th>Total USD</th>
+            </tr>
+          </thead>
+          <tbody>
+            {obtenerReportesConsolidadoPorFecha().map((rep, idx) => {
+              const detalleItems = Object.entries(rep.desglose || {})
+                .filter(([_, qty]) => qty > 0)
+                .map(([idItem, qty]) => {
+                  const prod = inventario.find(i => i.id === idItem);
+                  return `${qty}x ${prod?.name || idItem}`;
+                })
+                .join(', ');
+
+              return (
+                <tr key={rep.id || idx}>
+                  <td><strong>Hab. {rep.habitacion}</strong></td>
+                  <td>{rep.asistente}</td>
+                  <td><small style={{ fontWeight: 'bold', color: '#1d4ed8' }}>{rep.turno || 'N/A'}</small></td>
+                  <td>{rep.fecha ? new Date(rep.fecha).toLocaleString() : 'N/A'}</td>
+                  <td style={{ fontSize: '11px' }}>{detalleItems || 'Sin consumo'}</td>
+                  <td><strong>${Number(rep.total_usd || 0).toFixed(2)}</strong></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div style={{ display: 'flex', gap: '8px' }}>
+        <button onClick={() => window.print()} className="primary" style={{ flex: 1, background: '#1e3a8a' }}>
+          🖨️ Imprimir / Guardar PDF
+        </button>
+        <button onClick={() => setMostrarReporteFlotante(false)} style={{ background: '#cbd5e1', border: 'none', padding: '12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+)}
 
         {/* NUEVO REPORTE FLOTANTE: MERCANCÍA FALTANTE PARA ALMACÉN */}
         {mostrarReporteAlmacenFaltantes && (
