@@ -1045,23 +1045,40 @@ export default function App() {
     ...extras,
   };
 
-  // Actualiza en Supabase
-  const { error } = await supabase
-    .from('habitaciones')
-    .update(payload)
-    .eq('id', room.id);
+  try {
+    const targetId = encodeURIComponent(String(room.id));
+    const response = await fetch(`${supabaseUrl}/rest/v1/habitaciones?id=eq.${targetId}`, {
+      method: 'PATCH',
+      headers: {
+        'apikey': supabaseAnonKey,
+        'Authorization': `Bearer ${supabaseAnonKey}`,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=representation'
+      },
+      body: JSON.stringify(payload)
+    });
 
-  if (error) {
-    console.error('Error actualizando habitación:', error);
-    return;
+    if (!response.ok) {
+      const errText = await response.text();
+      console.error('Error PATCH marca_sucia en Supabase:', errText);
+      alert(`❌ No se pudo guardar en Supabase: ${errText}`);
+      return;
+    }
+
+    setHabitaciones(prev =>
+      prev.map(h =>
+        String(h.id) === String(room.id) || String(h.number) === String(room.number)
+          ? { ...h, ...payload }
+          : h
+      )
+    );
+
+    setRoomToEditStatus(null);
+    await fetchHabitacionesSilencioso();
+  } catch (err) {
+    console.error('Error de red al actualizar habitación:', err);
+    alert(`❌ Error al actualizar habitación: ${err.message}`);
   }
-
-  // Actualiza estado local
-  setHabitaciones(prev =>
-    prev.map(h => (h.id === room.id ? { ...h, ...payload } : h))
-  );
-
-  setRoomToEditStatus(null);
 };
 
   const habitacionesPendientes = habitaciones.filter(h => {
