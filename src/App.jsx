@@ -711,7 +711,10 @@ export default function App() {
     let hayFaltantes = false;
 
     Object.entries(rep.desglose || {}).forEach(([idItem, qtyRequerida]) => {
-      const qtyIngresada = parseInt(cantidadesRepuestas[idItem]) || 0;
+      if (qtyRequerida <= 0) return;
+      const qtyIngresada = cantidadesRepuestas[idItem] !== undefined
+        ? Math.min(qtyRequerida, Math.max(0, parseInt(cantidadesRepuestas[idItem], 10) || 0))
+        : qtyRequerida;
       const diferencia = qtyRequerida - qtyIngresada;
 
       if (diferencia > 0) {
@@ -725,33 +728,55 @@ export default function App() {
     try {
       if (habTarget) {
         const targetId = String(habTarget.id);
-        await fetch(`${supabaseUrl}/rest/v1/habitaciones?id=eq.${targetId}`, {
+        await fetch(`${supabaseUrl}/rest/v1/habitaciones?id=eq.${encodeURIComponent(targetId)}`, {
           method: 'PATCH',
-          headers: { 'apikey': supabaseAnonKey, 'Authorization': `Bearer ${supabaseAnonKey}`, 'Content-Type': 'application/json' },
+          headers: {
+            'apikey': supabaseAnonKey,
+            'Authorization': `Bearer ${supabaseAnonKey}`,
+            'Content-Type': 'application/json'
+          },
           body: JSON.stringify({ minibar_stock: nuevoStockMinibar })
         });
 
-        setHabitaciones(prev => prev.map(h => h.id === targetId || h.number === rep.habitacion ? {
-          ...h,
-          minibar_stock: nuevoStockMinibar
-        } : h));
+        setHabitaciones(prev => prev.map(h =>
+          String(h.id) === targetId || String(h.number) === String(rep.habitacion)
+            ? { ...h, minibar_stock: nuevoStockMinibar }
+            : h
+        ));
       }
 
       if (hayFaltantes) {
+        const notaAnterior = (rep.faltantes_obs || '').replace('[SIN STOCK EN ALMACÉN]', '').trim();
+        const nuevaNota = notaAnterior
+          ? `[SIN STOCK EN ALMACÉN] ${notaAnterior}`
+          : '[SIN STOCK EN ALMACÉN]';
+
         if (rep.id) {
           await fetch(`${supabaseUrl}/rest/v1/reportes_consumo?id=eq.${rep.id}`, {
             method: 'PATCH',
-            headers: { 'apikey': supabaseAnonKey, 'Authorization': `Bearer ${supabaseAnonKey}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ desglose: faltantesTotales })
+            headers: {
+              'apikey': supabaseAnonKey,
+              'Authorization': `Bearer ${supabaseAnonKey}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              desglose: faltantesTotales,
+              faltantes_obs: nuevaNota
+            })
           });
         }
-        setReportesHistorial(prev => prev.map(r => r === rep ? { ...r, desglose: faltantesTotales } : r));
-        alert(`⚠️ Reposición parcial registrada. Quedan faltantes pendientes en la Habitación ${rep.habitacion}.`);
+        setReportesHistorial(prev =>
+          prev.map(r => (r === rep ? { ...r, desglose: faltantesTotales, faltantes_obs: nuevaNota } : r))
+        );
+        alert(`⚠️ Reposición guardada. Los artículos sin existencia en Hab. ${rep.habitacion} pasaron a la lista "No hay en Almacén" para compra.`);
       } else {
         if (rep.id) {
           await fetch(`${supabaseUrl}/rest/v1/reportes_consumo?id=eq.${rep.id}`, {
             method: 'DELETE',
-            headers: { 'apikey': supabaseAnonKey, 'Authorization': `Bearer ${supabaseAnonKey}` }
+            headers: {
+              'apikey': supabaseAnonKey,
+              'Authorization': `Bearer ${supabaseAnonKey}`
+            }
           });
         }
         setReportesHistorial(prev => prev.filter(r => r !== rep));
@@ -1142,6 +1167,73 @@ export default function App() {
       };
     });
   };
+  const calcularFaltantesSinStockAlmacen = () => {
+    const filtrados = obtenerReportesFiltradosSupervisores().filter(rep =>
+      (rep.faltantes_obs || '').includes('[SIN STOCK EN ALMACÉN]')
+    );
+    const acumuladoItems = {};
+
+    filtrados.forEach(rep => {
+      Object.entries(rep.desglose || {}).forEach(([idItem, qty]) => {
+        if (qty > 0) {
+          acumuladoItems[idItem] = (acumuladoItems[idItem] || 0) + qty;
+        }
+      });
+    });
+
+    return Object.entries(acumuladoItems).map(([idItem, totalQty]) => {
+      const prod = inventario.find(i => i.id === idItem);
+      return {
+        id: idItem,
+        nombre: prod?.name || idItem,
+        categoria: prod?.category || 'minibar',
+        totalFaltante: totalQty
+      };
+    });
+  };
+
+  const handleMarcarCompradoAlmacen = async (idItem) => {
+    if (!confirm('¿Confirmar que este producto ya ingresó al almacén y quitarlo de la lista de compra?')) return;
+
+    const afectados = reportesHistorial.filter(
+      rep => (rep.faltantes_obs || '').includes('[SIN STOCK EN ALMACÉN]') && (rep.desglose?.[idItem] || 0) > 0
+    );
+
+    try {
+      for (const rep of afectados) {
+        const nuevoDesglose = { ...(rep.desglose || {}) };
+        delete nuevoDesglose[idItem];
+        const quedanOtros = Object.values(nuevoDesglose).some(q => q > 0);
+
+        if (rep.id) {
+          if (quedanOtros) {
+            await fetch(`${supabaseUrl}/rest/v1/reportes_consumo?id=eq.${rep.id}`, {
+              method: 'PATCH',
+              headers: {
+                'apikey': supabaseAnonKey,
+                'Authorization': `Bearer ${supabaseAnonKey}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ desglose: nuevoDesglose })
+            });
+          } else {
+            await fetch(`${supabaseUrl}/rest/v1/reportes_consumo?id=eq.${rep.id}`, {
+              method: 'DELETE',
+              headers: {
+                'apikey': supabaseAnonKey,
+                'Authorization': `Bearer ${supabaseAnonKey}`
+              }
+            });
+          }
+        }
+      }
+      await fetchReportes();
+      alert('✅ Producto marcado como surtido en almacén.');
+    } catch (err) {
+      alert('❌ Error al actualizar lista de almacén: ' + err.message);
+    }
+  };
+
   const obtenerReportesConsolidadoPorFecha = () => {
   const ahora = new Date();
   const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 0, 0, 0, 0);
@@ -2272,7 +2364,7 @@ const calcularListadoReposicionConsolidado = () => {
                 Listado consolidado de artículos que no pudieron ser repuestos en las habitaciones por falta de stock y que deben ser solicitados al almacén principal:
               </p>
 
-              {calcularListadoReposicion().length === 0 ? (
+              {calcularFaltantesSinStockAlmacen().length === 0 ? (
                 <p style={{ fontSize: '13px', color: '#059669', fontStyle: 'italic', textAlign: 'center', padding: '30px', background: '#f0fdf4', borderRadius: '8px', border: '1px solid #bbf7d0', marginBottom: '20px' }}>
                   ✅ ¡Excelente! No hay mercancía faltante pendiente de surtir en este momento.
                 </p>
@@ -2284,15 +2376,25 @@ const calcularListadoReposicionConsolidado = () => {
                         <th>Artículo / Producto</th>
                         <th>Categoría</th>
                         <th style={{ textAlign: 'center' }}>Cantidad Requerida (Almacén)</th>
+                        <th style={{ textAlign: 'center' }}>Acción</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {calcularListadoReposicion().map(item => (
+                      {calcularFaltantesSinStockAlmacen().map(item => (
                         <tr key={item.id}>
                           <td><strong>{item.nombre}</strong></td>
                           <td style={{ textTransform: 'capitalize' }}>{item.categoria}</td>
                           <td style={{ textAlign: 'center', fontWeight: 'bold', color: '#dc2626', fontSize: '14px' }}>
                             {item.totalFaltante} unidades
+                          </td>
+                          <td style={{ textAlign: 'center' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleMarcarCompradoAlmacen(item.id)}
+                              style={{ background: '#059669', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}
+                            >
+                              ✅ Ya comprado
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -2300,18 +2402,6 @@ const calcularListadoReposicionConsolidado = () => {
                   </table>
                 </div>
               )}
-
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button onClick={() => window.print()} className="primary" style={{ flex: 1, background: '#7c3aed' }}>
-                  🖨️ Imprimir / Guardar Reporte de Almacén
-                </button>
-                <button onClick={() => setMostrarReporteAlmacenFaltantes(false)} style={{ background: '#cbd5e1', border: 'none', padding: '12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>
-                  Cerrar
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* REPORTE FLOTANTE: REPOSICIÓN DETALLADA POR HABITACIÓN */}
         {mostrarReporteHabitaciones && (
@@ -2384,38 +2474,99 @@ const calcularListadoReposicionConsolidado = () => {
         {/* MODAL GESTIÓN DE FALTANTES / REPOSICIÓN PARCIAL */}
         {modalReposicionItem && (
           <div className="modal-overlay">
-            <div className="modal-card" style={{ maxWidth: '500px' }}>
-              <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', color: '#1e3a8a' }}>🛒 Confirmar Reposición — Hab. {modalReposicionItem.habitacion}</h3>
-              <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '16px' }}>Ajuste la cantidad reabastecida. Si no hay mercancía disponible, deje el valor menor para registrar el faltante.</p>
+            <div className="modal-card" style={{ maxWidth: '560px' }}>
+              <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', color: '#1e3a8a' }}>
+                🛒 Reposición de Minibar — Hab. {modalReposicionItem.habitacion}
+              </h3>
+              <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '16px' }}>
+                Marque los productos que <strong>sí se repusieron</strong>. Si un producto <strong>no hay en almacén</strong>, márquelo como sin stock para pasarlo a la lista de compra.
+              </p>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
                 {Object.entries(modalReposicionItem.desglose || {}).map(([idItem, qtyRequerida]) => {
+                  if (qtyRequerida <= 0) return null;
                   const prod = inventario.find(i => i.id === idItem);
                   const qtyIngresada = cantidadesRepuestas[idItem] !== undefined ? cantidadesRepuestas[idItem] : qtyRequerida;
+                  const sinStock = qtyIngresada === 0;
                   const faltante = qtyRequerida - qtyIngresada;
 
                   return (
-                    <div key={idItem} style={{ background: '#f8fafc', border: '1px solid #cbd5e1', padding: '10px', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div
+                      key={idItem}
+                      style={{
+                        background: sinStock ? '#fef2f2' : '#f0fdf4',
+                        border: sinStock ? '1px solid #fca5a5' : '1px solid #86efac',
+                        padding: '10px 12px',
+                        borderRadius: '8px',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '10px',
+                        flexWrap: 'wrap'
+                      }}
+                    >
                       <div>
-                        <strong style={{ fontSize: '13px' }}>{prod?.name || idItem}</strong>
-                        <div style={{ fontSize: '11px', color: '#dc2626' }}>Requerido: {qtyRequerida} unds</div>
+                        <strong style={{ fontSize: '13px', color: '#0f172a' }}>{prod?.name || idItem}</strong>
+                        <div style={{ fontSize: '11px', color: '#475569' }}>
+                          Requerido: <strong>{qtyRequerida} unds</strong>
+                        </div>
+                        {faltante > 0 && (
+                          <div style={{ fontSize: '11px', color: '#dc2626', fontWeight: 'bold', marginTop: '2px' }}>
+                            ⚠️ A lista "No hay en almacén": {faltante} unds
+                          </div>
+                        )}
                       </div>
 
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
-                        <input 
-                          type="number" 
-                          min="0" 
-                          max={qtyRequerida} 
-                          value={qtyIngresada} 
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value) || 0;
-                            setCantidadesRepuestas(prev => ({ ...prev, [idItem]: Math.min(qtyRequerida, Math.max(0, val)) }));
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setCantidadesRepuestas(prev => ({ ...prev, [idItem]: qtyRequerida }))}
+                          style={{
+                            background: !sinStock && faltante === 0 ? '#059669' : '#e2e8f0',
+                            color: !sinStock && faltante === 0 ? '#fff' : '#334155',
+                            border: 'none',
+                            padding: '6px 8px',
+                            borderRadius: '6px',
+                            fontSize: '11px',
+                            fontWeight: 'bold',
+                            cursor: 'pointer'
                           }}
-                          style={{ width: '65px', textAlign: 'center', fontWeight: 'bold', padding: '4px' }}
+                        >
+                          ✅ Repuesto
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setCantidadesRepuestas(prev => ({ ...prev, [idItem]: 0 }))}
+                          style={{
+                            background: sinStock ? '#dc2626' : '#e2e8f0',
+                            color: sinStock ? '#fff' : '#334155',
+                            border: 'none',
+                            padding: '6px 8px',
+                            borderRadius: '6px',
+                            fontSize: '11px',
+                            fontWeight: 'bold',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          ❌ No hay en almacén
+                        </button>
+
+                        <input
+                          type="number"
+                          min="0"
+                          max={qtyRequerida}
+                          value={qtyIngresada}
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10) || 0;
+                            setCantidadesRepuestas(prev => ({
+                              ...prev,
+                              [idItem]: Math.min(qtyRequerida, Math.max(0, val))
+                            }));
+                          }}
+                          title="Cantidad repuesta"
+                          style={{ width: '52px', textAlign: 'center', fontWeight: 'bold', padding: '5px' }}
                         />
-                        {faltante > 0 && (
-                          <span style={{ fontSize: '10px', color: '#dc2626', fontWeight: 'bold' }}>Faltante: {faltante}</span>
-                        )}
                       </div>
                     </div>
                   );
@@ -2424,7 +2575,7 @@ const calcularListadoReposicionConsolidado = () => {
 
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button onClick={handleConfirmarReposicionParcial} className="primary" style={{ flex: 1, background: '#059669' }}>
-                  ✅ Guardar Reposición
+                  💾 Confirmar Reposición y Registrar Faltantes
                 </button>
                 <button onClick={() => setModalReposicionItem(null)} style={{ background: '#cbd5e1', border: 'none', padding: '12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}>
                   Cancelar
