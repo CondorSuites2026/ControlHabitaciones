@@ -1242,26 +1242,7 @@ export default function App() {
       alert('❌ Error al actualizar lista de almacén: ' + err.message);
     }
   };
-
-  const obtenerReportesConsolidadoPorFecha = () => {
-  const ahora = new Date();
-  const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 0, 0, 0, 0);
-  const finHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 23, 59, 59, 999);
-
-  // Calcular inicio (Lunes) y fin (Domingo) de la semana elegida
-  const [anioS, mesS, diaS] = (fechaSemanaConsolidado || hoyISO).split('-').map(Number);
-  const fechaBaseSemana = new Date(anioS, (mesS || 1) - 1, diaS || 1, 12, 0, 0);
-  const diaSemana = fechaBaseSemana.getDay(); // 0 = Dom, 1 = Lun ... 6 = Sab
-  const diffLunes = diaSemana === 0 ? -6 : 1 - diaSemana;
-
-  const inicioSemana = new Date(fechaBaseSemana);
-  inicioSemana.setDate(fechaBaseSemana.getDate() + diffLunes);
-  inicioSemana.setHours(0, 0, 0, 0);
-
-  const finSemana = new Date(inicioSemana);
-  finSemana.setDate(inicioSemana.getDate() + 6);
-  finSemana.setHours(23, 59, 59, 999);
-
+  
   const handleSeleccionarVista = (vistaId) => {
     if (vistaId === 'supervisores' && !accesoSupervisores) {
       setModalClaveDestino('supervisores');
@@ -1305,6 +1286,27 @@ export default function App() {
       }
     }
   };
+
+  const obtenerReportesConsolidadoPorFecha = () => {
+  const ahora = new Date();
+  const inicioHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 0, 0, 0, 0);
+  const finHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 23, 59, 59, 999);
+
+  // Calcular inicio (Lunes) y fin (Domingo) de la semana elegida
+  const [anioS, mesS, diaS] = (fechaSemanaConsolidado || hoyISO).split('-').map(Number);
+  const fechaBaseSemana = new Date(anioS, (mesS || 1) - 1, diaS || 1, 12, 0, 0);
+  const diaSemana = fechaBaseSemana.getDay(); // 0 = Dom, 1 = Lun ... 6 = Sab
+  const diffLunes = diaSemana === 0 ? -6 : 1 - diaSemana;
+
+  const inicioSemana = new Date(fechaBaseSemana);
+  inicioSemana.setDate(fechaBaseSemana.getDate() + diffLunes);
+  inicioSemana.setHours(0, 0, 0, 0);
+
+  const finSemana = new Date(inicioSemana);
+  finSemana.setDate(inicioSemana.getDate() + 6);
+  finSemana.setHours(23, 59, 59, 999);
+
+  
 
   // Calcular rango del mes elegido ('YYYY-MM')
   const [anioM, mesM] = (mesConsolidado || mesActualISO).split('-').map(Number);
