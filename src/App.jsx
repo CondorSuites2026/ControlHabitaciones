@@ -140,6 +140,15 @@ export default function App() {
   const [mostrarModalEvidencias, setMostrarModalEvidencias] = useState(false);
   const [filtroHabitacionEvidencia, setFiltroHabitacionEvidencia] = useState('');
   const [filtroAsistenteEvidencia, setFiltroAsistenteEvidencia] = useState('');
+  // 🔐 CLAVES DE ACCESO PRIVADO (Cámbialas por las que desees usar en el hotel)
+  const CLAVE_SUPERVISORES = 'sup2026';
+  const CLAVE_ADMIN = 'admin2026';
+
+  const [accesoSupervisores, setAccesoSupervisores] = useState(false);
+  const [accesoAdmin, setAccesoAdmin] = useState(false);
+  const [modalClaveDestino, setModalClaveDestino] = useState(null); // 'supervisores' | 'admin' | null
+  const [claveIngresada, setClaveIngresada] = useState('');
+  const [errorClave, setErrorClave] = useState('');
 
   // 🔘 Estado para el selector de turnos en recepción
   const [turnoSeleccionadoRecepcion, setTurnoSeleccionadoRecepcion] = useState('todos');
@@ -1253,6 +1262,50 @@ export default function App() {
   finSemana.setDate(inicioSemana.getDate() + 6);
   finSemana.setHours(23, 59, 59, 999);
 
+  const handleSeleccionarVista = (vistaId) => {
+    if (vistaId === 'supervisores' && !accesoSupervisores) {
+      setModalClaveDestino('supervisores');
+      setClaveIngresada('');
+      setErrorClave('');
+      return;
+    }
+    if (vistaId === 'admin' && !accesoAdmin) {
+      setModalClaveDestino('admin');
+      setClaveIngresada('');
+      setErrorClave('');
+      return;
+    }
+    setRole(vistaId);
+    reproducirCampanaRecepcion();
+  };
+
+  const handleValidarClaveAcceso = (e) => {
+    e.preventDefault();
+    if (modalClaveDestino === 'supervisores') {
+      if (claveIngresada.trim() === CLAVE_SUPERVISORES) {
+        setAccesoSupervisores(true);
+        setRole('supervisores');
+        setModalClaveDestino(null);
+        setClaveIngresada('');
+        setErrorClave('');
+        reproducirCampanaRecepcion();
+      } else {
+        setErrorClave('❌ Clave incorrecta para Supervisores.');
+      }
+    } else if (modalClaveDestino === 'admin') {
+      if (claveIngresada.trim() === CLAVE_ADMIN) {
+        setAccesoAdmin(true);
+        setRole('admin');
+        setModalClaveDestino(null);
+        setClaveIngresada('');
+        setErrorClave('');
+        reproducirCampanaRecepcion();
+      } else {
+        setErrorClave('❌ Clave incorrecta para Administración.');
+      }
+    }
+  };
+
   // Calcular rango del mes elegido ('YYYY-MM')
   const [anioM, mesM] = (mesConsolidado || mesActualISO).split('-').map(Number);
   const inicioMes = new Date(anioM, (mesM || 1) - 1, 1, 0, 0, 0, 0);
@@ -1432,16 +1485,13 @@ const calcularListadoReposicionConsolidado = () => {
         <div className="nav-buttons">
           {[
             { id: 'recepcion', label: 'Recepción' },
-            { id: 'supervisores', label: 'Supervisores' },
+            { id: 'supervisores', label: '🔒 Supervisores' },
             { id: 'amadelhaves', label: 'Ama de Llaves' },
-            { id: 'admin', label: 'Administración' }
+            { id: 'admin', label: '🔒 Administración' }
           ].map(m => (
             <button 
               key={m.id} 
-              onClick={() => {
-                setRole(m.id);
-                reproducirCampanaRecepcion();
-              }}
+              onClick={() => handleSeleccionarVista(m.id)}
               className={`nav-btn ${role === m.id ? 'active' : ''}`}>
               {m.label}
             </button>
@@ -1584,6 +1634,58 @@ const calcularListadoReposicionConsolidado = () => {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL DE ACCESO PRIVADO POR CLAVE (SUPERVISORES Y ADMINISTRACIÓN) */}
+        {modalClaveDestino && (
+          <div className="modal-overlay">
+            <div className="modal-card" style={{ maxWidth: '400px', textAlign: 'center' }}>
+              <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', color: '#1e3a8a' }}>
+                🔐 Acceso Restringido
+              </h3>
+              <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '16px' }}>
+                Ingrese la clave autorizada para ingresar al panel de{' '}
+                <strong>{modalClaveDestino === 'supervisores' ? 'Supervisores' : 'Administración'}</strong>:
+              </p>
+
+              <form onSubmit={handleValidarClaveAcceso} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <input
+                  type="password"
+                  autoFocus
+                  placeholder="Ingrese clave de acceso..."
+                  value={claveIngresada}
+                  onChange={(e) => {
+                    setClaveIngresada(e.target.value);
+                    if (errorClave) setErrorClave('');
+                  }}
+                  style={{ textAlign: 'center', fontSize: '16px', letterSpacing: '2px', fontWeight: 'bold' }}
+                />
+
+                {errorClave && (
+                  <div style={{ background: '#fef2f2', color: '#dc2626', padding: '8px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold', border: '1px solid #fca5a5' }}>
+                    {errorClave}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button type="submit" className="primary" style={{ flex: 1, background: '#1e3a8a' }}>
+                    🔓 Ingresar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalClaveDestino(null);
+                      setClaveIngresada('');
+                      setErrorClave('');
+                    }}
+                    style={{ background: '#cbd5e1', border: 'none', padding: '12px', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer' }}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}
@@ -2138,9 +2240,22 @@ const calcularListadoReposicionConsolidado = () => {
         )}
 
         {/* VISTA 3: SUPERVISORES */}
-        {role === 'supervisores' && (
-          <div className="card-box">
-            <h3 style={{ margin: 0, fontSize: '18px' }}>📋 Panel de Supervisores</h3>
+        {role === 'supervisores' && accesoSupervisores && (
+            <div className="card-box">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0, fontSize: '18px' }}>📋 Panel de Supervisores</h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccesoSupervisores(false);
+                    setAccesoAdmin(false);
+                    setRole('recepcion');
+                  }}
+                  style={{ background: '#dc2626', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
+                >
+                  🔒 Cerrar Sesión Privada
+                </button>
+              </div>
             <p style={{ fontSize: '12px', color: '#64748b' }}>Monitoreo de habitaciones, reportes de consumo y listados de reposición.</p>
             
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', background: '#f1f5f9', padding: '12px', borderRadius: '8px', alignItems: 'center' }}>
@@ -2914,10 +3029,23 @@ const calcularListadoReposicionConsolidado = () => {
         )}
 
         {/* VISTA 5: ADMINISTRACIÓN */}
-        {role === 'admin' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-            <div className="card-box">
-              <h3 style={{ margin: 0, fontSize: '18px' }}>📦 Gestión de Inventario y Precios</h3>
+          {role === 'admin' && accesoAdmin && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+              <div className="card-box">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <h3 style={{ margin: 0, fontSize: '18px' }}>📦 Gestión de Inventario y Precios</h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccesoSupervisores(false);
+                      setAccesoAdmin(false);
+                      setRole('recepcion');
+                    }}
+                    style={{ background: '#dc2626', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
+                  >
+                    🔒 Cerrar Sesión Privada
+                  </button>
+                </div>
               <form onSubmit={handleGuardarInventario} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 <input placeholder="ID (ej: abrelatas)" value={nuevoItem.id} onChange={e => setNuevoItem({...nuevoItem, id: e.target.value})} style={{ width: '120px' }} />
                 <input placeholder="Nombre del Producto" value={nuevoItem.name} onChange={e => setNuevoItem({...nuevoItem, name: e.target.value})} style={{ flex: 1, minWidth: '180px' }} />
