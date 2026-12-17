@@ -1242,7 +1242,130 @@ export default function App() {
       alert('❌ Error al actualizar lista de almacén: ' + err.message);
     }
   };
-  
+
+  const [mostrarControlAlmacen, setMostrarControlAlmacen] = useState(false);
+  const [cantidadesCompraAlmacen, setCantidadesCompraAlmacen] = useState({});
+
+  // Calcula cuánto está pendiente por reponer en habitaciones por id de artículo
+  const obtenerPendienteHabitacionesPorItem = (idItem) => {
+    return reportesHistorial.reduce((acc, rep) => {
+      const obs = rep.faltantes_obs || '';
+      const esPendiente =
+        obs.includes('[SIN STOCK EN ALMACÉN]') ||
+        obs.includes('[COMPRADO - LISTO PARA REPONER]') ||
+        obs.includes('[PENDIENTE POR REPONER]');
+      if (!esPendiente) return acc;
+      const qty = Number(rep.desglose?.[idItem] || 0);
+      return acc + (qty > 0 ? qty : 0);
+    }, 0);
+  };
+
+  // Marca un faltante como comprado al proveedor (NO borra la reposición ni suma aún al minibar)
+  const handleMarcarCompradoAlmacen = async (idItem) => {
+    const afectados = reportesHistorial.filter(
+      rep => (rep.faltantes_obs || '').includes('[SIN STOCK EN ALMACÉN]') && (Number(rep.desglose?.[idItem]) || 0) > 0
+    );
+    const totalComprado = afectados.reduce((sum, rep) => sum + (Number(rep.desglose?.[idItem]) || 0), 0);
+
+    if (totalComprado <= 0) {
+      alert('No hay cantidades marcadas como [SIN STOCK EN ALMACÉN] para este artículo.');
+      return;
+    }
+
+    if (!confirm(`¿Registrar compra de ${totalComprado} und. para almacén? La reposición seguirá pendiente hasta reponer en la habitación.`)) {
+      return;
+    }
+
+    try {
+      const prodActual = inventario.find(i => i.id === idItem);
+      if (prodActual) {
+        const nuevoStockAlmacen = (Number(prodActual.stock) || 0) + totalComprado;
+        await fetch(`${supabaseUrl}/rest/v1/inventario?id=eq.${encodeURIComponent(idItem)}`, {
+          method: 'PATCH',
+          headers: {
+            'apikey': supabaseAnonKey,
+            'Authorization': `Bearer ${supabaseAnonKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ stock: nuevoStockAlmacen })
+        });
+        setInventario(prev => prev.map(i => (i.id === idItem ? { ...i, stock: nuevoStockAlmacen } : i)));
+      }
+
+      for (const rep of afectados) {
+        if (!rep.id) continue;
+        const obsActual = rep.faltantes_obs || '';
+        const obsActualizada = obsActual.includes('[SIN STOCK EN ALMACÉN]')
+          ? obsActual.replaceAll('[SIN STOCK EN ALMACÉN]', '[COMPRADO - LISTO PARA REPONER]')
+          : `${obsActual} [COMPRADO - LISTO PARA REPONER]`.trim();
+
+        await fetch(`${supabaseUrl}/rest/v1/reportes_consumo?id=eq.${rep.id}`, {
+          method: 'PATCH',
+          headers: {
+            'apikey': supabaseAnonKey,
+            'Authorization': `Bearer ${supabaseAnonKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ faltantes_obs: obsActualizada })
+        });
+      }
+
+      await fetchReportes();
+      alert('✅ Compra registrada en almacén. Ya puedes realizar la reposición por habitación en el modal de Reposición.');
+    } catch (err) {
+      alert('❌ Error al registrar compra en almacén: ' + err.message);
+    }
+  };
+
+  // Ingreso manual de compra desde el cuadro Control de Almacén
+  const handleRegistrarCompraAlmacen = async (idItem) => {
+    const qty = Number(cantidadesCompraAlmacen[idItem] || 0);
+    if (!qty || qty <= 0) {
+      alert('Ingresa una cantidad mayor a 0 para registrar la compra.');
+      return;
+    }
+
+    try {
+      const prodActual = inventario.find(i => i.id === idItem);
+      if (!prodActual) return;
+
+      const nuevoStock = (Number(prodActual.stock) || 0) + qty;
+      await fetch(`${supabaseUrl}/rest/v1/inventario?id=eq.${encodeURIComponent(idItem)}`, {
+        method: 'PATCH',
+        headers: {
+          'apikey': supabaseAnonKey,
+          'Authorization': `Bearer ${supabaseAnonKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ stock: nuevoStock })
+      });
+
+      const afectados = reportesHistorial.filter(
+        rep => (rep.faltantes_obs || '').includes('[SIN STOCK EN ALMACÉN]') && (Number(rep.desglose?.[idItem]) || 0) > 0
+      );
+      for (const rep of afectados) {
+        if (!rep.id) continue;
+        const obsActualizada = (rep.faltantes_obs || '').replaceAll('[SIN STOCK EN ALMACÉN]', '[COMPRADO - LISTO PARA REPONER]');
+        await fetch(`${supabaseUrl}/rest/v1/reportes_consumo?id=eq.${rep.id}`, {
+          method: 'PATCH',
+          headers: {
+            'apikey': supabaseAnonKey,
+            'Authorization': `Bearer ${supabaseAnonKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ faltantes_obs: obsActualizada })
+        });
+      }
+
+      setInventario(prev => prev.map(i => (i.id === idItem ? { ...i, stock: nuevoStock } : i)));
+      setCantidadesCompraAlmacen(prev => ({ ...prev, [idItem]: '' }));
+      await fetchReportes();
+      alert(`✅ Se sumaron ${qty} und. al almacén de ${prodActual.name}.`);
+    } catch (err) {
+      alert('❌ Error al sumar compra al almacén: ' + err.message);
+    }
+  };
+
   const handleSeleccionarVista = (vistaId) => {
     if (vistaId === 'supervisores' && !accesoSupervisores) {
       setModalClaveDestino('supervisores');
@@ -1284,6 +1407,131 @@ export default function App() {
       } else {
         setErrorClave('❌ Clave incorrecta para Administración.');
       }
+    }
+  };
+
+  const handleEjecutarReposicionHabitacion = async (reporte, cantidadesAReponer) => {
+    const numHab = String(reporte.habitacion);
+    const habTarget = habitaciones.find(h => String(h.number) === numHab);
+    if (!habTarget) {
+      alert(`No se encontró la habitación ${numHab}.`);
+      return;
+    }
+
+    const desgloseActual = { ...(reporte.desglose || {}) };
+    const minibarActual = { ...(habTarget.minibar_stock || {}) };
+    const inventarioActual = inventario.map(item => ({ ...item }));
+    let huboReposicion = false;
+
+    try {
+      for (const [idItem, qtySolicitadaRaw] of Object.entries(desgloseActual)) {
+        const qtyPendiente = Number(qtySolicitadaRaw || 0);
+        if (qtyPendiente <= 0) continue;
+
+        const qtyIngresada = cantidadesAReponer
+          ? Math.min(qtyPendiente, Math.max(0, Number(cantidadesAReponer[idItem] || 0)))
+          : qtyPendiente;
+
+        if (qtyIngresada <= 0) continue;
+
+        const prodIdx = inventarioActual.findIndex(i => i.id === idItem);
+        const stockAlmacen = prodIdx >= 0 ? Number(inventarioActual[prodIdx].stock || 0) : 0;
+
+        if (stockAlmacen < qtyIngresada) {
+          const nombreProd = prodIdx >= 0 ? inventarioActual[prodIdx].name : idItem;
+          alert(`⚠️ Stock insuficiente en almacén para ${nombreProd} (Disponible: ${stockAlmacen}, Solicitado: ${qtyIngresada}).`);
+          return;
+        }
+
+        // Sumar al minibar de la habitación
+        minibarActual[idItem] = (Number(minibarActual[idItem]) || 0) + qtyIngresada;
+
+        // Descontar del almacén general
+        if (prodIdx >= 0) {
+          inventarioActual[prodIdx].stock = stockAlmacen - qtyIngresada;
+        }
+
+        // Actualizar pendiente restante en la habitación
+        const restante = qtyPendiente - qtyIngresada;
+        if (restante > 0) {
+          desgloseActual[idItem] = restante;
+        } else {
+          delete desgloseActual[idItem];
+        }
+
+        huboReposicion = true;
+      }
+
+      if (!huboReposicion) {
+        alert('Indica al menos 1 unidad para reponer.');
+        return;
+      }
+
+      // 1. Guardar minibar actualizado en habitaciones
+      await fetch(`${supabaseUrl}/rest/v1/habitaciones?id=eq.${encodeURIComponent(String(habTarget.id))}`, {
+        method: 'PATCH',
+        headers: {
+          'apikey': supabaseAnonKey,
+          'Authorization': `Bearer ${supabaseAnonKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ minibar_stock: minibarActual })
+      });
+
+      // 2. Guardar stock actualizado en inventario
+      for (const item of inventarioActual) {
+        const original = inventario.find(orig => orig.id === item.id);
+        if (original && Number(original.stock || 0) !== Number(item.stock || 0)) {
+          await fetch(`${supabaseUrl}/rest/v1/inventario?id=eq.${encodeURIComponent(item.id)}`, {
+            method: 'PATCH',
+            headers: {
+              'apikey': supabaseAnonKey,
+              'Authorization': `Bearer ${supabaseAnonKey}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ stock: item.stock })
+          });
+        }
+      }
+
+      // 3. Actualizar o eliminar reporte pendiente en reportes_consumo
+      const quedanItems = Object.values(desgloseActual).some(q => Number(q) > 0);
+      if (reporte.id) {
+        if (quedanItems) {
+          await fetch(`${supabaseUrl}/rest/v1/reportes_consumo?id=eq.${reporte.id}`, {
+            method: 'PATCH',
+            headers: {
+              'apikey': supabaseAnonKey,
+              'Authorization': `Bearer ${supabaseAnonKey}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ desglose: desgloseActual })
+          });
+        } else {
+          await fetch(`${supabaseUrl}/rest/v1/reportes_consumo?id=eq.${reporte.id}`, {
+            method: 'DELETE',
+            headers: {
+              'apikey': supabaseAnonKey,
+              'Authorization': `Bearer ${supabaseAnonKey}`
+            }
+          });
+        }
+      }
+
+      setHabitaciones(prev =>
+        prev.map(h =>
+          String(h.id) === String(habTarget.id) || String(h.number) === numHab
+            ? { ...h, minibar_stock: minibarActual }
+            : h
+        )
+      );
+      setInventario(inventarioActual);
+
+      await fetchHabitacionesSilencioso();
+      await fetchReportes();
+      alert(`✅ Reposición aplicada a la Habitación ${numHab} y descontada del almacén.`);
+    } catch (err) {
+      alert('❌ Error al aplicar reposición: ' + err.message);
     }
   };
 
@@ -2295,6 +2543,17 @@ const calcularListadoReposicionConsolidado = () => {
                 </button>
                 <button onClick={() => setMostrarReporteAlmacenFaltantes(true)} className="primary" style={{ background: '#7c3aed', padding: '10px 14px', fontSize: '12px' }}>
                   📦 Reporte de Mercancía Faltante (Almacén)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMostrarControlAlmacen(false);
+                    setMostrarModalReposicion(true);
+                  }}
+                  className="primary"
+                  style={{ background: '#0f766e', padding: '10px 14px', fontSize: '12px' }}
+                >
+                  📦 Reposición y Control de Almacén
                 </button>
               </div>
             </div>
@@ -3335,6 +3594,140 @@ const calcularListadoReposicionConsolidado = () => {
     </div>
   </div>
 )}
+
+{mostrarModalReposicion && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+    <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+        <div>
+          <h3 className="text-xl font-bold text-slate-800">🏨 Reposición Detallada y Control de Almacén</h3>
+          <p className="text-sm text-slate-500">
+            Primero ingresa compras al almacén y luego ejecuta la reposición física para sumar al minibar de cada habitación.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMostrarControlAlmacen(prev => !prev)}
+            className="rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700"
+          >
+            {mostrarControlAlmacen ? '📋 Ver Reposición por Habitación' : '📦 Cuadro Control de Almacén'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMostrarModalReposicion(false)}
+            className="rounded-lg bg-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-300"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+
+      {mostrarControlAlmacen ? (
+        <div className="mt-5 overflow-x-auto">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b bg-slate-100 text-slate-700">
+                <th className="p-3">Artículo</th>
+                <th className="p-3 text-center">Stock Almacén</th>
+                <th className="p-3 text-center">Pendiente Hab.</th>
+                <th className="p-3 text-center">Disponible Real</th>
+                <th className="p-3 text-center">Compra Proveedor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {inventario.map((item) => {
+                const stockAlmacen = Number(item.stock || 0);
+                const pendienteHab = obtenerPendienteHabitacionesPorItem(item.id);
+                const disponibleReal = stockAlmacen - pendienteHab;
+
+                return (
+                  <tr key={item.id} className="border-b hover:bg-slate-50">
+                    <td className="p-3 font-medium text-slate-800">{item.name}</td>
+                    <td className="p-3 text-center font-semibold text-blue-700">{stockAlmacen}</td>
+                    <td className="p-3 text-center font-semibold text-amber-700">{pendienteHab}</td>
+                    <td className={`p-3 text-center font-bold ${disponibleReal < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+                      {disponibleReal}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex items-center justify-center gap-2">
+                        <input
+                          type="number"
+                          min="1"
+                          placeholder="Cant."
+                          value={cantidadesCompraAlmacen[item.id] || ''}
+                          onChange={(e) =>
+                            setCantidadesCompraAlmacen(prev => ({ ...prev, [item.id]: e.target.value }))
+                          }
+                          className="w-20 rounded-md border border-slate-300 px-2 py-1 text-center text-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRegistrarCompraAlmacen(item.id)}
+                          className="rounded-md bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          + Sumar
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="mt-5 space-y-4">
+          {reportesHistorial
+            .filter(rep => rep.desglose && Object.values(rep.desglose).some(q => Number(q) > 0))
+            .map((rep) => {
+              const listoEnAlmacen = (rep.faltantes_obs || '').includes('[COMPRADO - LISTO PARA REPONER]');
+              return (
+                <div key={rep.id || `${rep.habitacion}-${rep.fecha}`} className="rounded-xl border border-slate-200 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-bold text-slate-800">Habitación {rep.habitacion}</span>
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        listoEnAlmacen
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {listoEnAlmacen ? '✅ Listo para reponer en habitación' : '⏳ Verificar stock / compra'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleEjecutarReposicionHabitacion(rep, null)}
+                      className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+                    >
+                      🛒 Reponer Todo en Habitación
+                    </button>
+                  </div>
+
+                  <ul className="mt-3 space-y-1 text-sm text-slate-700">
+                    {Object.entries(rep.desglose || {}).map(([idItem, qty]) => {
+                      if (Number(qty) <= 0) return null;
+                      const prod = inventario.find(i => i.id === idItem);
+                      const stockDisp = Number(prod?.stock || 0);
+                      return (
+                        <li key={idItem} className="flex items-center justify-between">
+                          <span>{prod ? prod.name : idItem}</span>
+                          <span className="font-semibold">
+                            Faltan: {qty} und. <span className="text-xs text-slate-500">(Almacén: {stockDisp})</span>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
+        </div>
+      )}
+    </div>
+  </div>
+)}
+
       </main>
       {/* 🟢 COPIA EL PIE DE PÁGINA AQUÍ */}
       <footer style={{ textAlign: 'center', padding: '20px', marginTop: '30px', borderTop: '1px solid #e2e8f0', color: '#64748b', fontSize: '12px' }}>
