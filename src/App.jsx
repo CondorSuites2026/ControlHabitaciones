@@ -136,11 +136,13 @@ export default function App() {
   const [mostrarControlMinibar, setMostrarControlMinibar] = useState(false);
   const [mostrarReporteAlmacenFaltantes, setMostrarReporteAlmacenFaltantes] = useState(false);
   const [mostrarReporteRecepcion, setMostrarReporteRecepcion] = useState(false);
+  const [filtroFechaEvidencia, setFiltroFechaEvidencia] = useState('todos'); // 'dia' | 'semana' | 'mes' | 'todos'
   const [filtroPisoEvidencia, setFiltroPisoEvidencia] = useState('todos'); // 'todos' | '3'..'10'
-  const [mesEvidencia, setMesEvidencia] = useState(mesActualISO); // 'YYYY-MM' // 'dia' | 'semana' | 'mes' | 'todos'
+  const [mesEvidencia, setMesEvidencia] = useState(mesActualISO); // 'YYYY-MM'
   const [mostrarModalEvidencias, setMostrarModalEvidencias] = useState(false);
   const [filtroHabitacionEvidencia, setFiltroHabitacionEvidencia] = useState('');
   const [filtroAsistenteEvidencia, setFiltroAsistenteEvidencia] = useState('');
+  
   // 🔐 CLAVES DE ACCESO PRIVADO (Cámbialas por las que desees usar en el hotel)
   const CLAVE_SUPERVISORES = 'sup2026';
   const CLAVE_ADMIN = 'admin2026';
