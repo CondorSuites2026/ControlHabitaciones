@@ -3555,27 +3555,27 @@ const calcularListadoReposicionConsolidado = () => {
 )}
 
 {mostrarModalReposicion && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-    <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+  <div className="modal-overlay">
+    <div className="modal-card" style={{ maxWidth: '960px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px', borderBottom: '2px solid #1e3a8a', paddingBottom: '12px' }}>
         <div>
-          <h3 className="text-xl font-bold text-slate-800">🏨 Reposición Detallada y Control de Almacén</h3>
-          <p className="text-sm text-slate-500">
+          <h3 style={{ margin: 0, fontSize: '18px', color: '#1e3a8a' }}>🏨 Reposición Detallada y Control de Almacén</h3>
+          <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#64748b' }}>
             Primero ingresa compras al almacén y luego ejecuta la reposición física para sumar al minibar de cada habitación.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={() => setMostrarControlAlmacen(prev => !prev)}
-            className="rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700"
+            style={{ background: '#d97706', color: '#fff', border: 'none', padding: '10px 14px', borderRadius: '8px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
           >
             {mostrarControlAlmacen ? '📋 Ver Reposición por Habitación' : '📦 Cuadro Control de Almacén'}
           </button>
           <button
             type="button"
             onClick={() => setMostrarModalReposicion(false)}
-            className="rounded-lg bg-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-300"
+            style={{ background: '#cbd5e1', color: '#1e293b', border: 'none', padding: '10px 14px', borderRadius: '8px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
           >
             Cerrar
           </button>
@@ -3583,15 +3583,15 @@ const calcularListadoReposicionConsolidado = () => {
       </div>
 
       {mostrarControlAlmacen ? (
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
+        <div style={{ marginTop: '16px', overflowX: 'auto' }}>
+          <table>
             <thead>
-              <tr className="border-b bg-slate-100 text-slate-700">
-                <th className="p-3">Artículo</th>
-                <th className="p-3 text-center">Stock Almacén</th>
-                <th className="p-3 text-center">Pendiente Hab.</th>
-                <th className="p-3 text-center">Disponible Real</th>
-                <th className="p-3 text-center">Compra Proveedor</th>
+              <tr>
+                <th>Artículo</th>
+                <th style={{ textAlign: 'center' }}>Stock Almacén</th>
+                <th style={{ textAlign: 'center' }}>Pendiente Hab.</th>
+                <th style={{ textAlign: 'center' }}>Disponible Real</th>
+                <th style={{ textAlign: 'center' }}>Compra Proveedor</th>
               </tr>
             </thead>
             <tbody>
@@ -3601,15 +3601,15 @@ const calcularListadoReposicionConsolidado = () => {
                 const disponibleReal = stockAlmacen - pendienteHab;
 
                 return (
-                  <tr key={item.id} className="border-b hover:bg-slate-50">
-                    <td className="p-3 font-medium text-slate-800">{item.name}</td>
-                    <td className="p-3 text-center font-semibold text-blue-700">{stockAlmacen}</td>
-                    <td className="p-3 text-center font-semibold text-amber-700">{pendienteHab}</td>
-                    <td className={`p-3 text-center font-bold ${disponibleReal < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+                  <tr key={item.id}>
+                    <td><strong>{item.name}</strong></td>
+                    <td style={{ textAlign: 'center', fontWeight: 'bold', color: '#1d4ed8' }}>{stockAlmacen}</td>
+                    <td style={{ textAlign: 'center', fontWeight: 'bold', color: '#b45309' }}>{pendienteHab}</td>
+                    <td style={{ textAlign: 'center', fontWeight: 'bold', color: disponibleReal < 0 ? '#dc2626' : '#059669' }}>
                       {disponibleReal}
                     </td>
-                    <td className="p-3">
-                      <div className="flex items-center justify-center gap-2">
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
                         <input
                           type="number"
                           min="1"
@@ -3618,12 +3618,12 @@ const calcularListadoReposicionConsolidado = () => {
                           onChange={(e) =>
                             setCantidadesCompraAlmacen(prev => ({ ...prev, [item.id]: e.target.value }))
                           }
-                          className="w-20 rounded-md border border-slate-300 px-2 py-1 text-center text-sm"
+                          style={{ width: '75px', textAlign: 'center', padding: '6px' }}
                         />
                         <button
                           type="button"
                           onClick={() => handleRegistrarCompraAlmacen(item.id)}
-                          className="rounded-md bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                          style={{ background: '#059669', color: '#fff', border: 'none', padding: '6px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}
                         >
                           + Sumar
                         </button>
@@ -3636,44 +3636,46 @@ const calcularListadoReposicionConsolidado = () => {
           </table>
         </div>
       ) : (
-        <div className="mt-5 space-y-4">
+        <div style={{ marginTop: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {reportesHistorial
             .filter(rep => rep.desglose && Object.values(rep.desglose).some(q => Number(q) > 0))
             .map((rep) => {
               const listoEnAlmacen = (rep.faltantes_obs || '').includes('[COMPRADO - LISTO PARA REPONER]');
               return (
-                <div key={rep.id || `${rep.habitacion}-${rep.fecha}`} className="rounded-xl border border-slate-200 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-base font-bold text-slate-800">Habitación {rep.habitacion}</span>
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        listoEnAlmacen
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}>
+                <div key={rep.id || `${rep.habitacion}-${rep.fecha}`} style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '12px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px', borderBottom: '1px solid #e2e8f0', paddingBottom: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: '14px', color: '#1e3a8a' }}>Habitación {rep.habitacion}</strong>
+                      <span style={{
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                        fontSize: '11px',
+                        fontWeight: 'bold',
+                        background: listoEnAlmacen ? '#dcfce7' : '#fef3c7',
+                        color: listoEnAlmacen ? '#166534' : '#92400e'
+                      }}>
                         {listoEnAlmacen ? '✅ Listo para reponer en habitación' : '⏳ Verificar stock / compra'}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleEjecutarReposicionHabitacion(rep, null)}
-                      className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800"
+                      style={{ background: '#1e3a8a', color: '#fff', border: 'none', padding: '8px 12px', borderRadius: '6px', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}
                     >
                       🛒 Reponer Todo en Habitación
                     </button>
                   </div>
 
-                  <ul className="mt-3 space-y-1 text-sm text-slate-700">
+                  <ul style={{ margin: '10px 0 0 0', paddingLeft: '18px', fontSize: '12px', color: '#334155' }}>
                     {Object.entries(rep.desglose || {}).map(([idItem, qty]) => {
                       if (Number(qty) <= 0) return null;
                       const prod = inventario.find(i => i.id === idItem);
                       const stockDisp = Number(prod?.stock || 0);
                       return (
-                        <li key={idItem} className="flex items-center justify-between">
-                          <span>{prod ? prod.name : idItem}</span>
-                          <span className="font-semibold">
-                            Faltan: {qty} und. <span className="text-xs text-slate-500">(Almacén: {stockDisp})</span>
-                          </span>
+                        <li key={idItem} style={{ marginBottom: '4px' }}>
+                          <span>{prod ? prod.name : idItem}: </span>
+                          <strong>Faltan {qty} und.</strong>{' '}
+                          <span style={{ color: '#64748b' }}>(Almacén: {stockDisp})</span>
                         </li>
                       );
                     })}
