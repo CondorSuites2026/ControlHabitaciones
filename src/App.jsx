@@ -1201,48 +1201,7 @@ export default function App() {
     });
   };
 
-  const handleMarcarCompradoAlmacen = async (idItem) => {
-    if (!confirm('¿Confirmar que este producto ya ingresó al almacén y quitarlo de la lista de compra?')) return;
-
-    const afectados = reportesHistorial.filter(
-      rep => (rep.faltantes_obs || '').includes('[SIN STOCK EN ALMACÉN]') && (rep.desglose?.[idItem] || 0) > 0
-    );
-
-    try {
-      for (const rep of afectados) {
-        const nuevoDesglose = { ...(rep.desglose || {}) };
-        delete nuevoDesglose[idItem];
-        const quedanOtros = Object.values(nuevoDesglose).some(q => q > 0);
-
-        if (rep.id) {
-          if (quedanOtros) {
-            await fetch(`${supabaseUrl}/rest/v1/reportes_consumo?id=eq.${rep.id}`, {
-              method: 'PATCH',
-              headers: {
-                'apikey': supabaseAnonKey,
-                'Authorization': `Bearer ${supabaseAnonKey}`,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({ desglose: nuevoDesglose })
-            });
-          } else {
-            await fetch(`${supabaseUrl}/rest/v1/reportes_consumo?id=eq.${rep.id}`, {
-              method: 'DELETE',
-              headers: {
-                'apikey': supabaseAnonKey,
-                'Authorization': `Bearer ${supabaseAnonKey}`
-              }
-            });
-          }
-        }
-      }
-      await fetchReportes();
-      alert('✅ Producto marcado como surtido en almacén.');
-    } catch (err) {
-      alert('❌ Error al actualizar lista de almacén: ' + err.message);
-    }
-  };
-
+  const [mostrarModalReposicion, setMostrarModalReposicion] = useState(false);
   const [mostrarControlAlmacen, setMostrarControlAlmacen] = useState(false);
   const [cantidadesCompraAlmacen, setCantidadesCompraAlmacen] = useState({});
 
