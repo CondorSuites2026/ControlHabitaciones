@@ -136,7 +136,8 @@ export default function App() {
   const [mostrarControlMinibar, setMostrarControlMinibar] = useState(false);
   const [mostrarReporteAlmacenFaltantes, setMostrarReporteAlmacenFaltantes] = useState(false);
   const [mostrarReporteRecepcion, setMostrarReporteRecepcion] = useState(false);
-  const [filtroFechaEvidencia, setFiltroFechaEvidencia] = useState('todos'); // 'dia' | 'semana' | 'mes' | 'todos'
+  const [filtroPisoEvidencia, setFiltroPisoEvidencia] = useState('todos'); // 'todos' | '3'..'10'
+  const [mesEvidencia, setMesEvidencia] = useState(mesActualISO); // 'YYYY-MM' // 'dia' | 'semana' | 'mes' | 'todos'
   const [mostrarModalEvidencias, setMostrarModalEvidencias] = useState(false);
   const [filtroHabitacionEvidencia, setFiltroHabitacionEvidencia] = useState('');
   const [filtroAsistenteEvidencia, setFiltroAsistenteEvidencia] = useState('');
@@ -3409,44 +3410,70 @@ const calcularListadoReposicionConsolidado = () => {
         </span>
       </div>
 
-      {/* FILTROS: FECHA DE REGISTRO, HABITACIÓN Y ASISTENTE */}
-      <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap', background: '#f8fafc', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
-        <div style={{ flex: 1, minWidth: '160px' }}>
-          <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Fecha de Registro:</label>
-          <select
-            value={filtroFechaEvidencia}
-            onChange={(e) => setFiltroFechaEvidencia(e.target.value)}
-            style={{ padding: '6px', fontSize: '12px', fontWeight: 'bold', background: '#fff' }}
-          >
-            <option value="todos">🗓️ Todos los Registros</option>
-            <option value="dia">📅 Día (Hoy)</option>
-            <option value="semana">📆 Semana (Últimos 7 días)</option>
-            <option value="mes">🗓️ Mes (Mes actual)</option>
-          </select>
-        </div>
+      {/* FILTROS: FECHA DE REGISTRO, MES ESPECÍFICO, PISO, HABITACIÓN Y ASISTENTE */}
+  <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap', background: '#f8fafc', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
+    <div style={{ flex: 1, minWidth: '160px' }}>
+      <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Fecha de Registro:</label>
+      <select
+        value={filtroFechaEvidencia}
+        onChange={(e) => setFiltroFechaEvidencia(e.target.value)}
+        style={{ padding: '6px', fontSize: '12px', fontWeight: 'bold', background: '#fff' }}
+      >
+        <option value="todos">🗓️ Todos los Registros</option>
+        <option value="dia">📅 Día (Hoy)</option>
+        <option value="semana">📆 Semana (Últimos 7 días)</option>
+        <option value="mes">🗓️ Mes (Seleccionar mes)</option>
+      </select>
+    </div>
 
-        <div style={{ flex: 1, minWidth: '160px' }}>
-          <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Buscar Habitación:</label>
-          <input
-            type="text"
-            placeholder="Ej: 305"
-            value={filtroHabitacionEvidencia}
-            onChange={(e) => setFiltroHabitacionEvidencia(e.target.value)}
-            style={{ padding: '6px', fontSize: '12px' }}
-          />
-        </div>
-
-        <div style={{ flex: 1, minWidth: '180px' }}>
-          <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Buscar Asistente:</label>
-          <input
-            type="text"
-            placeholder="Ej: Daimar"
-            value={filtroAsistenteEvidencia}
-            onChange={(e) => setFiltroAsistenteEvidencia(e.target.value)}
-            style={{ padding: '6px', fontSize: '12px' }}
-          />
-        </div>
+    {filtroFechaEvidencia === 'mes' && (
+      <div style={{ minWidth: '165px' }}>
+        <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px', color: '#0284c7' }}>Mes y Año:</label>
+        <input
+          type="month"
+          value={mesEvidencia}
+          onChange={(e) => setMesEvidencia(e.target.value)}
+          style={{ padding: '6px', fontSize: '12px', fontWeight: 'bold', background: '#fff' }}
+        />
       </div>
+    )}
+
+    <div style={{ minWidth: '145px' }}>
+      <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Piso:</label>
+      <select
+        value={filtroPisoEvidencia}
+        onChange={(e) => setFiltroPisoEvidencia(e.target.value)}
+        style={{ padding: '6px', fontSize: '12px', fontWeight: 'bold', background: '#fff' }}
+      >
+        <option value="todos">🌐 Todos los Pisos</option>
+        {[3, 4, 5, 6, 7, 8, 9, 10].map(p => (
+          <option key={p} value={String(p)}>Piso {p}</option>
+        ))}
+      </select>
+    </div>
+
+    <div style={{ flex: 1, minWidth: '140px' }}>
+      <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Buscar Habitación:</label>
+      <input
+        type="text"
+        placeholder="Ej: 305"
+        value={filtroHabitacionEvidencia}
+        onChange={(e) => setFiltroHabitacionEvidencia(e.target.value)}
+        style={{ padding: '6px', fontSize: '12px' }}
+      />
+    </div>
+
+    <div style={{ flex: 1, minWidth: '160px' }}>
+      <label style={{ fontSize: '11px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Buscar Asistente:</label>
+      <input
+        type="text"
+        placeholder="Ej: Daimar"
+        value={filtroAsistenteEvidencia}
+        onChange={(e) => setFiltroAsistenteEvidencia(e.target.value)}
+        style={{ padding: '6px', fontSize: '12px' }}
+      />
+    </div>
+  </div>
 
       {/* GRILLA DE EVIDENCIAS */}
       <div style={{ maxHeight: '450px', overflowY: 'auto', marginBottom: '20px' }}>
@@ -3456,39 +3483,44 @@ const calcularListadoReposicionConsolidado = () => {
           const finHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate(), 23, 59, 59);
           const hace7Dias = new Date(ahora.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-          const baseReportes = filtroFechaEvidencia === 'todos'
-            ? reportesHistorial
-            : obtenerReportesFiltradosSupervisores();
+          const reportesConEvidencia = reportesHistorial.filter(rep => {
+        const ev = rep.evidencia || rep.reporte?.evidencia;
+        if (!ev || !ev.url) return false;
 
-          const reportesConEvidencia = baseReportes.filter(rep => {
-            const ev = rep.evidencia || rep.reporte?.evidencia;
-            if (!ev || !ev.url) return false;
+        if (filtroPisoEvidencia !== 'todos') {
+          const habStr = String(rep.habitacion || '');
+          const pisoHab = habStr.length === 4
+            ? parseInt(habStr.substring(0, 2), 10)
+            : parseInt(habStr.substring(0, 1), 10);
+          if (pisoHab !== parseInt(filtroPisoEvidencia, 10)) return false;
+        }
 
-            if (filtroFechaEvidencia !== 'todos' && rep.fecha) {
-              const fechaRep = new Date(rep.fecha);
-              if (filtroFechaEvidencia === 'dia') {
-                if (!(fechaRep >= inicioHoy && fechaRep <= finHoy)) return false;
-              } else if (filtroFechaEvidencia === 'semana') {
-                if (!(fechaRep >= hace7Dias)) return false;
-              } else if (filtroFechaEvidencia === 'mes') {
-                const mismoMes =
-                  fechaRep.getMonth() === ahora.getMonth() &&
-                  fechaRep.getFullYear() === ahora.getFullYear();
-                if (!mismoMes) return false;
-              }
-            }
+        if (filtroFechaEvidencia !== 'todos' && rep.fecha) {
+          const fechaRep = new Date(rep.fecha);
+          if (filtroFechaEvidencia === 'dia') {
+            if (!(fechaRep >= inicioHoy && fechaRep <= finHoy)) return false;
+          } else if (filtroFechaEvidencia === 'semana') {
+            if (!(fechaRep >= hace7Dias)) return false;
+          } else if (filtroFechaEvidencia === 'mes') {
+            const [anioSel, mesSel] = (mesEvidencia || mesActualISO).split('-').map(Number);
+            const coincideMes =
+              fechaRep.getFullYear() === anioSel &&
+              (fechaRep.getMonth() + 1) === mesSel;
+            if (!coincideMes) return false;
+          }
+        }
 
-            if (filtroHabitacionEvidencia.trim() !== '') {
-              if (!String(rep.habitacion).includes(filtroHabitacionEvidencia.trim())) return false;
-            }
+        if (filtroHabitacionEvidencia.trim() !== '') {
+          if (!String(rep.habitacion).includes(filtroHabitacionEvidencia.trim())) return false;
+        }
 
-            if (filtroAsistenteEvidencia.trim() !== '') {
-              const asis = (rep.asistente || '').toLowerCase();
-              if (!asis.includes(filtroAsistenteEvidencia.trim().toLowerCase())) return false;
-            }
+        if (filtroAsistenteEvidencia.trim() !== '') {
+          const asis = (rep.asistente || '').toLowerCase();
+          if (!asis.includes(filtroAsistenteEvidencia.trim().toLowerCase())) return false;
+        }
 
-            return true;
-          });
+        return true;
+      });
 
           if (reportesConEvidencia.length === 0) {
             return (
