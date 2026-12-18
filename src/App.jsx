@@ -142,7 +142,11 @@ export default function App() {
   const [mostrarModalEvidencias, setMostrarModalEvidencias] = useState(false);
   const [filtroHabitacionEvidencia, setFiltroHabitacionEvidencia] = useState('');
   const [filtroAsistenteEvidencia, setFiltroAsistenteEvidencia] = useState('');
-  
+  const [mostrarConsolidadoAmenidades, setMostrarConsolidadoAmenidades] = useState(false);
+  const [alcanceConsolidadoAmenidades, setAlcanceConsolidadoAmenidades] = useState('piso'); // 'piso' | 'general'
+  const [filasConsolidadoAmenidades, setFilasConsolidadoAmenidades] = useState([]);
+  const [cargandoConsolidadoAmenidades, setCargandoConsolidadoAmenidades] = useState(false);
+
   // 🔐 CLAVES DE ACCESO PRIVADO (Cámbialas por las que desees usar en el hotel)
   const CLAVE_SUPERVISORES = 'sup2026';
   const CLAVE_ADMIN = 'admin2026';
@@ -493,6 +497,123 @@ export default function App() {
       }
     } catch (e) {}
   };
+
+  const cargarConsolidadoAmenidades = async (fechaRef, pisoRef, alcanceRef) => {
+  setCargandoConsolidadoAmenidades(true);
+  try {
+    const mesPrefix = (fechaRef || hoyISO).slice(0, 7); // 'YYYY-MM'
+    const inicioMes = `${mesPrefix}-01`;
+    const [anio, mes] = mesPrefix.split('-').map(Number);
+    const ultimoDia = new Date(anio, mes, 0).getDate();
+    const finMes = `${mesPrefix}-${String(ultimoDia).padStart(2, '0')}`;
+
+    let url = `${supabaseUrl}/rest/v1/reportes_amenidades_piso?fecha=gte.${inicioMes}&fecha=lte.${finMes}&select=*`;
+    if (alcanceRef === 'piso') {
+      url += `&piso=eq.${Number(pisoRef)}`;
+    }
+
+    const res = await fetch(url, {
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`
+      }
+    });
+    if (!res.ok) throw new Error('No se pudo cargar el consolidado de amenidades');
+
+    const registros = await res.json();
+    const acumulado = {};
+    ARTICULOS_AMENIDADES.forEach(art => {
+      acumulado[art.key] = { label: art.label, total: 0, diasReportados: 0, pisos: new Set() };
+    });
+
+    registros.forEach(reg => {
+      const consumos = reg.consumos || {};
+      const pisoNum = Number(reg.piso);
+      ARTICULOS_AMENIDADES.forEach(art => {
+        const filaHab = consumos[art.key] || {};
+        const sumaReg = HABITACIONES_PISO_SLOT.reduce(
+          (acc, slot) => acc + (Number(filaHab[slot]) || 0),
+          0
+        );
+        if (sumaReg > 0) {
+          acumulado[art.key].total += sumaReg;
+          acumulado[art.key].diasReportados += 1;
+          acumulado[art.key].pisos.add(pisoNum);
+        }
+      });
+    });
+
+    setFilasConsolidadoAmenidades(
+      Object.values(acumulado).map(item => ({
+        ...item,
+        pisosTexto: Array.from(item.pisos).sort((a, b) => a - b).map(p => `P${p}`).join(', ') || '-'
+      }))
+    );
+  } catch (err) {
+    console.error(err);
+    alert('⚠️ ' + err.message);
+  } finally {
+    setCargandoConsolidadoAmenidades(false);
+  }
+};
+
+{mostrarConsolidadoAmenidades && (
+  <div style={{ marginTop: '14px', borderTop: '2px solid #0f766e', paddingTop: '12px' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '10px' }}>
+      <div>
+        <h4 style={{ margin: 0 }}>
+          Consolidado Mensual de Consumibles No Facturables —{' '}
+          {alcanceConsolidadoAmenidades === 'general' ? 'General (Todos los Pisos)' : `Piso ${pisoAmenidades}`}
+        </h4>
+        <small style={{ color: '#475569' }}>
+          Mes: {(fechaAmenidades || hoyISO).slice(0, 7)} · Solo control interno (sin cobro al huésped)
+        </small>
+      </div>
+
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <select
+          value={alcanceConsolidadoAmenidades}
+          onChange={(e) => {
+            const nuevoAlcance = e.target.value;
+            setAlcanceConsolidadoAmenidades(nuevoAlcance);
+            cargarConsolidadoAmenidades(fechaAmenidades, pisoAmenidades, nuevoAlcance);
+          }}
+        >
+          <option value="piso">Por Piso (Piso {pisoAmenidades})</option>
+          <option value="general">General (Todos los Pisos)</option>
+        </select>
+        <button type="button" onClick={() => window.print()}>🖨️ Imprimir Consolidado</button>
+        <button type="button" onClick={() => setMostrarConsolidadoAmenidades(false)}>Ocultar</button>
+      </div>
+    </div>
+
+    {cargandoConsolidadoAmenidades ? (
+      <p style={{ fontSize: '12px' }}>Calculando consumibles del mes...</p>
+    ) : (
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+        <thead>
+          <tr style={{ background: '#f1f5f9' }}>
+            <th style={{ border: '1px solid #cbd5e1', padding: '6px', textAlign: 'left' }}>ARTÍCULO</th>
+            <th style={{ border: '1px solid #cbd5e1', padding: '6px', textAlign: 'center' }}>PISOS CON CONSUMO</th>
+            <th style={{ border: '1px solid #cbd5e1', padding: '6px', textAlign: 'center' }}>DÍAS REPORTADOS</th>
+            <th style={{ border: '1px solid #cbd5e1', padding: '6px', textAlign: 'right' }}>TOTAL UNIDADES</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filasConsolidadoAmenidades.map(fila => (
+            <tr key={fila.label}>
+              <td style={{ border: '1px solid #cbd5e1', padding: '5px', fontWeight: '600' }}>{fila.label}</td>
+              <td style={{ border: '1px solid #cbd5e1', padding: '5px', textAlign: 'center' }}>{fila.pisosTexto}</td>
+              <td style={{ border: '1px solid #cbd5e1', padding: '5px', textAlign: 'center' }}>{fila.diasReportados}</td>
+              <td style={{ border: '1px solid #cbd5e1', padding: '5px', textAlign: 'right', fontWeight: 'bold' }}>{fila.total}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </div>
+)}
+
 
   const obtenerReportesRecepcionPorTurno = () => {
     if (!Array.isArray(reportesHistorial)) return [];
@@ -3411,6 +3532,46 @@ const calcularListadoReposicionConsolidado = () => {
           {pisosupervisores === 'todos' ? '🌐 Todos los Pisos' : `Piso ${pisosupervisores}`} — {filtroTiempo.toUpperCase()}
         </span>
       </div>
+
+{mostrarModalAmenidades && (
+  <div className="modal-overlay" style={{ zIndex: 1200 }}>
+    <div
+      className="modal-card"
+      style={{
+        maxWidth: '1120px',
+        width: '96vw',
+        maxHeight: '92vh',
+        overflowY: 'auto',
+        background: '#ffffff',
+        color: '#0f172a',
+        padding: '18px'
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
+        <div>
+          <h3 style={{ margin: 0 }}>Reporte de Asistentes Integrales — Control de Amenidades</h3>
+          <small style={{ color: '#475569' }}>Control diario por piso (Hab. 01 a 09) — Independiente del consumo facturable de huéspedes</small>
+        </div>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          {/* PEGAR AQUÍ */}
+          <button
+            type="button"
+            onClick={() => {
+              setMostrarConsolidadoAmenidades(true);
+              cargarConsolidadoAmenidades(fechaAmenidades, pisoAmenidades, alcanceConsolidadoAmenidades);
+            }}
+          >
+            📊 Reporte Consumibles (Piso / General)
+          </button>
+          <button type="button" onClick={() => window.print()}>🖨️ Imprimir</button>
+          <button type="button" onClick={() => setMostrarModalAmenidades(false)}>Cerrar</button>
+        </div>
+      </div>
+
+      {/* ...filtros, tabla 01-09 y bloque {mostrarConsolidadoAmenidades && (...)} */}
+    </div>
+  </div>
+)}
 
       {/* FILTROS: FECHA DE REGISTRO, MES ESPECÍFICO, PISO, HABITACIÓN Y ASISTENTE */}
   <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap', background: '#f8fafc', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
