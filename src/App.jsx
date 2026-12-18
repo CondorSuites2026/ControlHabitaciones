@@ -146,6 +146,9 @@ export default function App() {
   const [alcanceConsolidadoAmenidades, setAlcanceConsolidadoAmenidades] = useState('piso'); // 'piso' | 'general'
   const [filasConsolidadoAmenidades, setFilasConsolidadoAmenidades] = useState([]);
   const [cargandoConsolidadoAmenidades, setCargandoConsolidadoAmenidades] = useState(false);
+  const [mostrarModalAmenidades, setMostrarModalAmenidades] = useState(false);
+  const [pisoAmenidades, setPisoAmenidades] = useState('3');
+  const [fechaAmenidades, setFechaAmenidades] = useState(hoyISO);
 
   // 🔐 CLAVES DE ACCESO PRIVADO (Cámbialas por las que desees usar en el hotel)
   const CLAVE_SUPERVISORES = 'sup2026';
