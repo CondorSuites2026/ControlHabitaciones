@@ -1810,7 +1810,19 @@ const calcularListadoReposicionConsolidado = () => {
             <span style={{ color: '#fff' }}>Bs. {tasaBCV.toFixed(2)}</span>
           </div>
 
-          <button 
+          <button
+            type="button"
+            onClick={() => setMostrarModalAmenidades(true)}
+            className="btn-update"
+            style={{
+              background: mostrarModalAmenidades ? '#0f766e' : '#e0f2fe',
+              color: mostrarModalAmenidades ? '#fff' : '#0f172a'
+            }}
+          >
+            🧴 Amenidades por Piso
+          </button>
+
+          <button
             onClick={() => setRole('asistente')}
             className="btn-update"
             style={{ background: role === 'asistente' ? '#10b981' : '#f6ab29', color: role === 'asistente' ? '#fff' : '#0f172a' }}>
