@@ -3548,45 +3548,6 @@ const calcularListadoReposicionConsolidado = () => {
         </span>
       </div>
 
-{mostrarModalAmenidades && (
-  <div className="modal-overlay" style={{ zIndex: 1200 }}>
-    <div
-      className="modal-card"
-      style={{
-        maxWidth: '1120px',
-        width: '96vw',
-        maxHeight: '92vh',
-        overflowY: 'auto',
-        background: '#ffffff',
-        color: '#0f172a',
-        padding: '18px'
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
-        <div>
-          <h3 style={{ margin: 0 }}>Reporte de Asistentes Integrales — Control de Amenidades</h3>
-          <small style={{ color: '#475569' }}>Control diario por piso (Hab. 01 a 09) — Independiente del consumo facturable de huéspedes</small>
-        </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {/* PEGAR AQUÍ */}
-          <button
-            type="button"
-            onClick={() => {
-              setMostrarConsolidadoAmenidades(true);
-              cargarConsolidadoAmenidades(fechaAmenidades, pisoAmenidades, alcanceConsolidadoAmenidades);
-            }}
-          >
-            📊 Reporte Consumibles (Piso / General)
-          </button>
-          <button type="button" onClick={() => window.print()}>🖨️ Imprimir</button>
-          <button type="button" onClick={() => setMostrarModalAmenidades(false)}>Cerrar</button>
-        </div>
-      </div>
-
-      {/* ...filtros, tabla 01-09 y bloque {mostrarConsolidadoAmenidades && (...)} */}
-    </div>
-  </div>
-)}
 
       {/* FILTROS: FECHA DE REGISTRO, MES ESPECÍFICO, PISO, HABITACIÓN Y ASISTENTE */}
   <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap', background: '#f8fafc', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
@@ -3760,6 +3721,46 @@ const calcularListadoReposicionConsolidado = () => {
           Cerrar
         </button>
       </div>
+    </div>
+  </div>
+)}
+
+{mostrarModalAmenidades && (
+  <div className="modal-overlay" style={{ zIndex: 1200 }}>
+    <div
+      className="modal-card"
+      style={{
+        maxWidth: '1120px',
+        width: '96vw',
+        maxHeight: '92vh',
+        overflowY: 'auto',
+        background: '#ffffff',
+        color: '#0f172a',
+        padding: '18px'
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
+        <div>
+          <h3 style={{ margin: 0 }}>Reporte de Asistentes Integrales — Control de Amenidades</h3>
+          <small style={{ color: '#475569' }}>Control diario por piso (Hab. 01 a 09) — Independiente del consumo facturable de huéspedes</small>
+        </div>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          {/* PEGAR AQUÍ */}
+          <button
+            type="button"
+            onClick={() => {
+              setMostrarConsolidadoAmenidades(true);
+              cargarConsolidadoAmenidades(fechaAmenidades, pisoAmenidades, alcanceConsolidadoAmenidades);
+            }}
+          >
+            📊 Reporte Consumibles (Piso / General)
+          </button>
+          <button type="button" onClick={() => window.print()}>🖨️ Imprimir</button>
+          <button type="button" onClick={() => setMostrarModalAmenidades(false)}>Cerrar</button>
+        </div>
+      </div>
+
+      {/* ...filtros, tabla 01-09 y bloque {mostrarConsolidadoAmenidades && (...)} */}
     </div>
   </div>
 )}
