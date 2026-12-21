@@ -3791,7 +3791,115 @@ const calcularListadoReposicionConsolidado = () => {
         </div>
       </div>
 
-      {/* ...filtros, tabla 01-09 y bloque {mostrarConsolidadoAmenidades && (...)} */}
+      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '14px', padding: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+  <div>
+    <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>Piso:</label>
+    <select
+      value={pisoAmenidades}
+      onChange={(e) => setPisoAmenidades(e.target.value)}
+      style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+    >
+      {['3', '4', '5', '6', '7', '8', '9', '10'].map((p) => (
+        <option key={p} value={p}>Piso {p}</option>
+      ))}
+    </select>
+  </div>
+
+  <div>
+    <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>Fecha:</label>
+    <input
+      type="date"
+      value={fechaAmenidades}
+      onChange={(e) => setFechaAmenidades(e.target.value)}
+      style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+    />
+  </div>
+</div>
+
+<div style={{ overflowX: 'auto', marginTop: '14px' }}>
+  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+    <thead>
+      <tr style={{ background: '#0f172a', color: '#ffffff' }}>
+        <th style={{ padding: '8px', textAlign: 'left', border: '1px solid #cbd5e1', minWidth: '160px' }}>Artículo / Amenidad</th>
+        {HABITACIONES_PISO_SLOT.map((slot) => (
+          <th key={slot} style={{ padding: '8px', textAlign: 'center', border: '1px solid #cbd5e1' }}>
+            {pisoAmenidades}{slot}
+          </th>
+        ))}
+      </tr>
+    </thead>
+    <tbody>
+      {ARTICULOS_AMENIDADES.map((art) => (
+        <tr key={art.key}>
+          <td style={{ padding: '6px 8px', fontWeight: '600', border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+            {art.label}
+          </td>
+          {HABITACIONES_PISO_SLOT.map((slot) => (
+            <td key={slot} style={{ padding: '4px', border: '1px solid #e2e8f0', textAlign: 'center' }}>
+              <input
+                type="number"
+                min="0"
+                defaultValue={0}
+                style={{ width: '48px', padding: '4px', textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '4px' }}
+              />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+{mostrarConsolidadoAmenidades && (
+  <div style={{ marginTop: '16px', padding: '14px', background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '8px' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+      <h4 style={{ margin: 0, color: '#166534' }}>Consolidado de Consumibles</h4>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        <button
+          type="button"
+          onClick={() => {
+            const nuevoAlcance = alcanceConsolidadoAmenidades === 'piso' ? 'general' : 'piso';
+            setAlcanceConsolidadoAmenidades(nuevoAlcance);
+            cargarConsolidadoAmenidades(fechaAmenidades, pisoAmenidades, nuevoAlcance);
+          }}
+          style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid #16a34a', background: '#ffffff', cursor: 'pointer' }}
+        >
+          Ver: {alcanceConsolidadoAmenidades === 'piso' ? `Solo Piso ${pisoAmenidades}` : 'General (Todos los pisos)'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMostrarConsolidadoAmenidades(false)}
+          style={{ padding: '4px 10px', borderRadius: '6px', border: 'none', background: '#cbd5e1', cursor: 'pointer' }}
+        >
+          Ocultar
+        </button>
+      </div>
+    </div>
+
+    {cargandoConsolidadoAmenidades ? (
+      <p style={{ margin: 0 }}>Cargando consolidado...</p>
+    ) : filasConsolidadoAmenidades.length === 0 ? (
+      <p style={{ margin: 0, color: '#475569' }}>No hay registros de amenidades para esta fecha.</p>
+    ) : (
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', background: '#ffffff' }}>
+        <thead>
+          <tr style={{ background: '#166534', color: '#ffffff' }}>
+            <th style={{ padding: '6px 8px', textAlign: 'left', border: '1px solid #cbd5e1' }}>Artículo</th>
+            <th style={{ padding: '6px 8px', textAlign: 'center', border: '1px solid #cbd5e1' }}>Total Consumido</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filasConsolidadoAmenidades.map((fila, idx) => (
+            <tr key={idx}>
+              <td style={{ padding: '6px 8px', border: '1px solid #e2e8f0' }}>{fila.label || fila.articulo}</td>
+              <td style={{ padding: '6px 8px', textAlign: 'center', border: '1px solid #e2e8f0', fontWeight: 'bold' }}>{fila.total ?? fila.cantidad ?? 0}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    )}
+  </div>
+)}
     </div>
   </div>
 )}
