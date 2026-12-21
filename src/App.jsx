@@ -112,6 +112,37 @@ const obtenerTurnoActual = () => {
   }
 };
 
+const HABITACIONES_PISO_SLOT = ['01', '02', '03', '04', '05', '06', '07', '08', '09'];
+const STATUS_HAB_OPCIONES = ['OC', 'V', 'S', 'DF', 'DC', 'NM'];
+const ARTICULOS_AMENIDADES = [
+  { key: 'champu', label: 'CHAMPU' },
+  { key: 'acondic', label: 'ACONDIC.' },
+  { key: 'gel', label: 'GEL' },
+  { key: 'crema', label: 'CREMA' },
+  { key: 'jabon', label: 'JABON' },
+  { key: 'gorrito', label: 'GORRITO' },
+  { key: 'kit_dental', label: 'KIT DENTAL' },
+  { key: 'kit_afeitar', label: 'KIT DE AFEITAR' },
+  { key: 'vanidades', label: 'VANIDADES' },
+  { key: 'costurero', label: 'COSTURERO' },
+  { key: 'lapicero', label: 'LAPICERO' },
+  { key: 'libreta', label: 'LIBRETA' },
+  { key: 'pantuflas', label: 'PANTUFLAS' },
+  { key: 'cafe', label: 'CAFÉ' },
+  { key: 'azucar', label: 'AZÚCAR' },
+  { key: 'splenda', label: 'SPLENDA' },
+  { key: 'agua', label: 'AGUA' },
+  { key: 'papel_h', label: 'PAPEL H' },
+  { key: 'precintos', label: 'PRECINTOS' },
+  { key: 'bolsas_blancas', label: 'BOLSAS BLANCAS' },
+  { key: 'bolsas_negras', label: 'BOLSAS NEGRAS' },
+  { key: 'toallas_cuerpo', label: 'TOALLAS DE CUERPO' },
+  { key: 'toallas_mano', label: 'TOALLAS DE MANO' },
+  { key: 'toalla_facial', label: 'TOALLA FACIAL' },
+  { key: 'alfombrin', label: 'ALFOMBRIN' },
+  { key: 'minibar_control', label: 'MINIBAR (CONTROL)' }
+];
+
 export default function App() {
   const [role, setRole] = useState('recepcion');
   const [habitaciones, setHabitaciones] = useState([]);
