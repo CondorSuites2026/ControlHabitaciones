@@ -287,6 +287,55 @@ const generarReporteConsumoAmenidades = async (
   }
 };
 
+const guardarAmenidadesDiaPiso = async () => {
+  setGuardandoAmenidades(true);
+  setEstadoGuardadoAmenidades('');
+  try {
+    const payload = {
+      piso: String(pisoAmenidades),
+      fecha: fechaAmenidades,
+      asistente: (asistenteAmenidades || '').trim(),
+      consumos: matrizAmenidades || {},
+      observaciones: (obsAmenidades || '').trim(),
+      updated_at: new Date().toISOString()
+    };
+
+    const client = typeof supabase !== 'undefined' ? supabase : qi;
+    const tabla = client.from('reportes_amenidades_piso');
+
+    if (typeof tabla.upsert === 'function') {
+      const { error } = await tabla.upsert(payload, { onConflict: 'piso,fecha' });
+      if (error) throw error;
+    } else {
+      const resLectura = await tabla.select('*');
+      if (resLectura?.error) throw resLectura.error;
+      const filas = Array.isArray(resLectura?.data) ? resLectura.data : [];
+      const existente = filas.find(
+        (r) =>
+          String(r.piso) === String(pisoAmenidades) &&
+          String(r.fecha || '').slice(0, 10) === String(fechaAmenidades)
+      );
+
+      if (existente && typeof tabla.update === 'function') {
+        const { error } = await tabla.update(payload).eq('id', existente.id);
+        if (error) throw error;
+      } else if (typeof tabla.insert === 'function') {
+        const { error } = await tabla.insert(payload);
+        if (error) throw error;
+      } else {
+        throw new Error('El cliente de BD no soporta upsert, update ni insert');
+      }
+    }
+
+    setEstadoGuardadoAmenidades(`Guardado (${fechaAmenidades} · Piso ${pisoAmenidades})`);
+  } catch (err) {
+    console.error('Error guardando amenidades:', err);
+    alert(`No se pudo guardar: ${err?.message || err}`);
+  } finally {
+    setGuardandoAmenidades(false);
+  }
+};
+
 useEffect(() => {
   if (mostrarModalAmenidades) {
     cargarAmenidadesDiaPiso(pisoAmenidades, fechaAmenidades);
