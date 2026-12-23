@@ -192,6 +192,18 @@ export default function App() {
   const [fechaFinReporte, setFechaFinReporte] = useState(hoyISO);
   const [resumenAmenidadesPeriodo, setResumenAmenidadesPeriodo] = useState([]);
 
+  const cambiarCantidadAmenidad = (hab, key, valor) => {
+  const num = Math.max(0, parseInt(valor, 10) || 0);
+  setMatrizAmenidades((prev) => ({
+    ...prev,
+    [hab]: {
+      ...(prev[hab] || {}),
+      [key]: num
+    }
+  }));
+  setEstadoGuardadoAmenidades('Cambios sin guardar');
+};
+
   const construirMatrizVacia = (piso) => {
   const base = {};
   HABITACIONES_PISO_SLOT.forEach((slot) => {
@@ -233,6 +245,31 @@ const cargarAmenidadesDiaPiso = async (piso, fecha) => {
   } finally {
     setCargandoAmenidades(false);
   }
+};
+
+const calcularRangoReporte = (tipo, fechaRef) => {
+  const baseISO = fechaRef || hoyISO;
+  const [anio, mes, dia] = baseISO.split('-').map(Number);
+  const fechaBase = new Date(anio, (mes || 1) - 1, dia || 1, 12, 0, 0);
+  const toISO = (d) => d.toISOString().slice(0, 10);
+
+  if (tipo === 'semana') {
+    const diaSemana = fechaBase.getDay();
+    const diffLunes = diaSemana === 0 ? -6 : 1 - diaSemana;
+    const inicio = new Date(fechaBase);
+    inicio.setDate(fechaBase.getDate() + diffLunes);
+    const fin = new Date(inicio);
+    fin.setDate(inicio.getDate() + 6);
+    return { desde: toISO(inicio), hasta: toISO(fin) };
+  }
+
+  if (tipo === 'mes') {
+    const inicio = new Date(anio, (mes || 1) - 1, 1, 12, 0, 0);
+    const fin = new Date(anio, mes || 1, 0, 12, 0, 0);
+    return { desde: toISO(inicio), hasta: toISO(fin) };
+  }
+
+  return { desde: baseISO, hasta: baseISO };
 };
 
 const generarReporteConsumoAmenidades = async (
@@ -694,122 +731,93 @@ useEffect(() => {
     } catch (e) {}
   };
 
-  const cargarConsolidadoAmenidades = async (fechaRef, pisoRef, alcanceRef) => {
+  const cargarConsolidadoAmenidades = async (
+  fechaRef = fechaAmenidades,
+  pisoRef = pisoAmenidades,
+  alcanceRef = alcanceConsolidadoAmenidades
+) => {
+  const mesPrefix = (fechaRef || hoyISO).slice(0, 7); // 'YYYY-MM'
+  const [anio, mes] = mesPrefix.split('-').map(Number);
+  const ultimoDia = new Date(anio || 2026, mes || 1, 0).getDate();
+  const desde = `${mesPrefix}-01`;
+  const hasta = `${mesPrefix}-${String(ultimoDia).padStart(2, '0')}`;
+
+  setFechaInicioReporte(desde);
+  setFechaFinReporte(hasta);
   setCargandoConsolidadoAmenidades(true);
+  setMostrarConsolidadoAmenidades(true);
+
   try {
-    const mesPrefix = (fechaRef || hoyISO).slice(0, 7); // 'YYYY-MM'
-    const inicioMes = `${mesPrefix}-01`;
-    const [anio, mes] = mesPrefix.split('-').map(Number);
-    const ultimoDia = new Date(anio, mes, 0).getDate();
-    const finMes = `${mesPrefix}-${String(ultimoDia).padStart(2, '0')}`;
+    const res = await supabase.from('reportes_amenidades_piso').select('*');
+    if (res?.error) throw res.error;
 
-    let url = `${supabaseUrl}/rest/v1/reportes_amenidades_piso?fecha=gte.${inicioMes}&fecha=lte.${finMes}&select=*`;
-    if (alcanceRef === 'piso') {
-      url += `&piso=eq.${Number(pisoRef)}`;
-    }
-
-    const res = await fetch(url, {
-      headers: {
-        apikey: supabaseAnonKey,
-        Authorization: `Bearer ${supabaseAnonKey}`
-      }
+    const registros = (Array.isArray(res?.data) ? res.data : []).filter((reg) => {
+      const f = String(reg.fecha || '').slice(0, 10);
+      if (f < desde || f > hasta) return false;
+      if (alcanceRef === 'piso') return String(reg.piso) === String(pisoRef);
+      return true;
     });
-    if (!res.ok) throw new Error('No se pudo cargar el consolidado de amenidades');
 
-    const registros = await res.json();
     const acumulado = {};
-    ARTICULOS_AMENIDADES.forEach(art => {
-      acumulado[art.key] = { label: art.label, total: 0, diasReportados: 0, pisos: new Set() };
+    ARTICULOS_AMENIDADES.forEach((art) => {
+      acumulado[art.key] = {
+        key: art.key,
+        label: art.label,
+        total: 0,
+        diasReportados: 0,
+        pisos: new Set()
+      };
     });
 
-    registros.forEach(reg => {
+    registros.forEach((reg) => {
       const consumos = reg.consumos || {};
       const pisoNum = Number(reg.piso);
-      ARTICULOS_AMENIDADES.forEach(art => {
-        const filaHab = consumos[art.key] || {};
-        const sumaReg = HABITACIONES_PISO_SLOT.reduce(
-          (acc, slot) => acc + (Number(filaHab[slot]) || 0),
-          0
-        );
+      const prefijoPiso = String(reg.piso);
+
+      ARTICULOS_AMENIDADES.forEach((art) => {
+        let sumaReg = 0;
+
+        // Estructura guardada por guardarAmenidadesDiaPiso: { "301": { "champu": 2 } }
+        HABITACIONES_PISO_SLOT.forEach((slot) => {
+          const hab = `${prefijoPiso}${slot}`;
+          const valHab = consumos?.[hab]?.[art.key];
+          if (valHab !== undefined) sumaReg += Number(valHab) || 0;
+        });
+
+        // Respaldo por si algún registro viejo guardó { "champu": { "01": 2 } }
+        if (sumaReg === 0 && consumos?.[art.key] && typeof consumos[art.key] === 'object') {
+          sumaReg = HABITACIONES_PISO_SLOT.reduce(
+            (acc, slot) => acc + (Number(consumos[art.key][slot]) || 0),
+            0
+          );
+        }
+
         if (sumaReg > 0) {
           acumulado[art.key].total += sumaReg;
           acumulado[art.key].diasReportados += 1;
-          acumulado[art.key].pisos.add(pisoNum);
+          if (!Number.isNaN(pisoNum)) acumulado[art.key].pisos.add(pisoNum);
         }
       });
     });
 
-    setFilasConsolidadoAmenidades(
-      Object.values(acumulado).map(item => ({
-        ...item,
-        pisosTexto: Array.from(item.pisos).sort((a, b) => a - b).map(p => `P${p}`).join(', ') || '-'
-      }))
-    );
+    const filas = Object.values(acumulado).map((item) => ({
+      ...item,
+      pisosTexto:
+        Array.from(item.pisos)
+          .sort((a, b) => a - b)
+          .map((p) => `P${p}`)
+          .join(', ') || '-'
+    }));
+
+    setResumenAmenidadesPeriodo(filas);
+    setFilasConsolidadoAmenidades(filas);
   } catch (err) {
     console.error(err);
-    alert('⚠️ ' + err.message);
+    alert('⚠️ ' + (err?.message || err));
   } finally {
     setCargandoConsolidadoAmenidades(false);
   }
 };
-
-{mostrarConsolidadoAmenidades && (
-  <div style={{ marginTop: '14px', borderTop: '2px solid #0f766e', paddingTop: '12px' }}>
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '10px' }}>
-      <div>
-        <h4 style={{ margin: 0 }}>
-          Consolidado Mensual de Consumibles No Facturables —{' '}
-          {alcanceConsolidadoAmenidades === 'general' ? 'General (Todos los Pisos)' : `Piso ${pisoAmenidades}`}
-        </h4>
-        <small style={{ color: '#475569' }}>
-          Mes: {(fechaAmenidades || hoyISO).slice(0, 7)} · Solo control interno (sin cobro al huésped)
-        </small>
-      </div>
-
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-        <select
-          value={alcanceConsolidadoAmenidades}
-          onChange={(e) => {
-            const nuevoAlcance = e.target.value;
-            setAlcanceConsolidadoAmenidades(nuevoAlcance);
-            cargarConsolidadoAmenidades(fechaAmenidades, pisoAmenidades, nuevoAlcance);
-          }}
-        >
-          <option value="piso">Por Piso (Piso {pisoAmenidades})</option>
-          <option value="general">General (Todos los Pisos)</option>
-        </select>
-        <button type="button" onClick={() => window.print()}>🖨️ Imprimir Consolidado</button>
-        <button type="button" onClick={() => setMostrarConsolidadoAmenidades(false)}>Ocultar</button>
-      </div>
-    </div>
-
-    {cargandoConsolidadoAmenidades ? (
-      <p style={{ fontSize: '12px' }}>Calculando consumibles del mes...</p>
-    ) : (
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
-        <thead>
-          <tr style={{ background: '#f1f5f9' }}>
-            <th style={{ border: '1px solid #cbd5e1', padding: '6px', textAlign: 'left' }}>ARTÍCULO</th>
-            <th style={{ border: '1px solid #cbd5e1', padding: '6px', textAlign: 'center' }}>PISOS CON CONSUMO</th>
-            <th style={{ border: '1px solid #cbd5e1', padding: '6px', textAlign: 'center' }}>DÍAS REPORTADOS</th>
-            <th style={{ border: '1px solid #cbd5e1', padding: '6px', textAlign: 'right' }}>TOTAL UNIDADES</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filasConsolidadoAmenidades.map(fila => (
-            <tr key={fila.label}>
-              <td style={{ border: '1px solid #cbd5e1', padding: '5px', fontWeight: '600' }}>{fila.label}</td>
-              <td style={{ border: '1px solid #cbd5e1', padding: '5px', textAlign: 'center' }}>{fila.pisosTexto}</td>
-              <td style={{ border: '1px solid #cbd5e1', padding: '5px', textAlign: 'center' }}>{fila.diasReportados}</td>
-              <td style={{ border: '1px solid #cbd5e1', padding: '5px', textAlign: 'right', fontWeight: 'bold' }}>{fila.total}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    )}
-  </div>
-)}
-
 
   const obtenerReportesRecepcionPorTurno = () => {
     if (!Array.isArray(reportesHistorial)) return [];
@@ -3999,6 +4007,7 @@ const calcularListadoReposicionConsolidado = () => {
       </tr>
     </thead>
     <tbody>
+      
       {ARTICULOS_AMENIDADES.map((art) => (
         <tr key={art.key}>
           <td style={{ padding: '6px 8px', fontWeight: '600', border: '1px solid #e2e8f0', background: '#f8fafc' }}>
