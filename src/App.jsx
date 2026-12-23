@@ -180,6 +180,175 @@ export default function App() {
   const [mostrarModalAmenidades, setMostrarModalAmenidades] = useState(false);
   const [pisoAmenidades, setPisoAmenidades] = useState('3');
   const [fechaAmenidades, setFechaAmenidades] = useState(hoyISO);
+  const [matrizAmenidades, setMatrizAmenidades] = useState({});
+  const [asistenteAmenidades, setAsistenteAmenidades] = useState('');
+  const [obsAmenidades, setObsAmenidades] = useState('');
+  const [guardandoAmenidades, setGuardandoAmenidades] = useState(false);
+  const [cargandoAmenidades, setCargandoAmenidades] = useState(false);
+  const [estadoGuardadoAmenidades, setEstadoGuardadoAmenidades] = useState('');
+
+  const [tipoReporteAmenidades, setTipoReporteAmenidades] = useState('dia'); // 'dia' | 'semana' | 'mes'
+  const [fechaInicioReporte, setFechaInicioReporte] = useState(hoyISO);
+  const [fechaFinReporte, setFechaFinReporte] = useState(hoyISO);
+  const [resumenAmenidadesPeriodo, setResumenAmenidadesPeriodo] = useState([]);
+
+  const construirMatrizVacia = (piso) => {
+  const base = {};
+  HABITACIONES_PISO_SLOT.forEach((slot) => {
+    const hab = `${piso}${slot}`;
+    base[hab] = {};
+    ARTICULOS_AMENIDADES.forEach((art) => {
+      base[hab][art.key] = 0;
+    });
+  });
+  return base;
+};
+
+const cargarAmenidadesDiaPiso = async (piso, fecha) => {
+  setCargandoAmenidades(true);
+  setEstadoGuardadoAmenidades('');
+  try {
+    const { data, error } = await supabase
+      .from('reportes_amenidades_piso')
+      .select('*')
+      .eq('piso', String(piso))
+      .eq('fecha', fecha)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    const vacia = construirMatrizVacia(piso);
+    if (data?.consumos && typeof data.consumos === 'object') {
+      Object.keys(vacia).forEach((hab) => {
+        if (data.consumos[hab]) {
+          vacia[hab] = { ...vacia[hab], ...data.consumos[hab] };
+        }
+      });
+    }
+    setMatrizAmenidades(vacia);
+    setAsistenteAmenidades(data?.asistente || '');
+    setObsAmenidades(data?.observaciones || '');
+  } catch (err) {
+    console.error('Error cargando amenidades:', err);
+    setMatrizAmenidades(construirMatrizVacia(piso));
+  } finally {
+    setCargandoAmenidades(false);
+  }
+};
+
+const cambiarCantidadAmenidad = (hab, key, valor) => {
+  const num = Math.max(0, parseInt(valor, 10) || 0);
+  setMatrizAmenidades((prev) => ({
+    ...prev,
+    [hab]: {
+      ...(prev[hab] || {}),
+      [key]: num
+    }
+  }));
+  setEstadoGuardadoAmenidades('Cambios sin guardar');
+};
+
+const guardarAmenidadesDiaPiso = async () => {
+  setGuardandoAmenidades(true);
+  setEstadoGuardadoAmenidades('');
+  try {
+    const payload = {
+      piso: String(pisoAmenidades),
+      fecha: fechaAmenidades,
+      asistente: asistenteAmenidades.trim(),
+      consumos: matrizAmenidades,
+      observaciones: obsAmenidades.trim(),
+      updated_at: new Date().toISOString()
+    };
+
+    const { error } = await supabase
+      .from('reportes_amenidades_piso')
+      .upsert(payload, { onConflict: 'piso,fecha' });
+
+    if (error) throw error;
+    setEstadoGuardadoAmenidades(`Guardado (${fechaAmenidades} · Piso ${pisoAmenidades})`);
+  } catch (err) {
+    console.error('Error guardando amenidades:', err);
+    alert(`No se pudo guardar: ${err.message || err}`);
+  } finally {
+    setGuardandoAmenidades(false);
+  }
+};
+
+const calcularRangoReporte = (tipo, fechaBase) => {
+  const base = new Date(`${fechaBase}T12:00:00`);
+  const fin = new Date(base);
+  const inicio = new Date(base);
+
+  if (tipo === 'semana') {
+    inicio.setDate(base.getDate() - 6);
+  } else if (tipo === 'mes') {
+    inicio.setDate(1);
+  }
+  const toISO = (d) => d.toISOString().split('T')[0];
+  return { desde: toISO(inicio), hasta: toISO(fin) };
+};
+
+const generarReporteConsumoAmenidades = async (
+  tipo = tipoReporteAmenidades,
+  alcance = alcanceConsolidadoAmenidades
+) => {
+  const { desde, hasta } = calcularRangoReporte(tipo, fechaAmenidades);
+  setFechaInicioReporte(desde);
+  setFechaFinReporte(hasta);
+  setCargandoConsolidadoAmenidades(true);
+  setMostrarConsolidadoAmenidades(true);
+
+  try {
+    let query = supabase
+      .from('reportes_amenidades_piso')
+      .select('piso, fecha, consumos')
+      .gte('fecha', desde)
+      .lte('fecha', hasta);
+
+    if (alcance === 'piso') {
+      query = query.eq('piso', String(pisoAmenidades));
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    const totales = {};
+    ARTICULOS_AMENIDADES.forEach((art) => {
+      totales[art.key] = { key: art.key, label: art.label, total: 0, registros: 0 };
+    });
+
+    (data || []).forEach((row) => {
+      const consumos = row.consumos || {};
+      Object.values(consumos).forEach((habObj) => {
+        if (!habObj || typeof habObj !== 'object') return;
+        Object.entries(habObj).forEach(([key, cant]) => {
+          const n = Number(cant) || 0;
+          if (n > 0 && totales[key]) {
+            totales[key].total += n;
+            totales[key].registros += 1;
+          }
+        });
+      });
+    });
+
+    const filas = Object.values(totales);
+    setResumenAmenidadesPeriodo(filas);
+    setFilasConsolidadoAmenidades(filas);
+  } catch (err) {
+    console.error('Error generando reporte:', err);
+    alert(`Error al generar reporte: ${err.message || err}`);
+  } finally {
+    setCargandoConsolidadoAmenidades(false);
+  }
+};
+
+useEffect(() => {
+  if (mostrarModalAmenidades) {
+    cargarAmenidadesDiaPiso(pisoAmenidades, fechaAmenidades);
+  }
+}, [mostrarModalAmenidades, pisoAmenidades, fechaAmenidades]);
+
 
   // 🔐 CLAVES DE ACCESO PRIVADO (Cámbialas por las que desees usar en el hotel)
   const CLAVE_SUPERVISORES = 'sup2026';
@@ -3839,7 +4008,8 @@ const calcularListadoReposicionConsolidado = () => {
               <input
                 type="number"
                 min="0"
-                defaultValue={0}
+                value={matrizAmenidades[`${pisoAmenidades}${slot}`]?.[art.key] ?? 0}
+                onChange={(e) => cambiarCantidadAmenidad(`${pisoAmenidades}${slot}`, art.key, e.target.value)}
                 style={{ width: '48px', padding: '4px', textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '4px' }}
               />
             </td>
