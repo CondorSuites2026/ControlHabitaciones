@@ -3950,12 +3950,20 @@ const calcularListadoReposicionConsolidado = () => {
             type="button"
             onClick={() => {
               setMostrarConsolidadoAmenidades(true);
-              cargarConsolidadoAmenidades(fechaAmenidades, pisoAmenidades, alcanceConsolidadoAmenidades);
+              generarReporteConsumoAmenidades(tipoReporteAmenidades, alcanceConsolidadoAmenidades);
             }}
           >
             📊 Reporte Consumibles (Piso / General)
           </button>
-          <button type="button" onClick={() => window.print()}>🖨️ Imprimir</button>
+          <button
+            type="button"
+            disabled={guardandoAmenidades}
+            onClick={guardarAmenidadesDiaPiso}
+            style={{ background: '#0f766e', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
+          >
+            {guardandoAmenidades ? 'Guardando...' : '💾 Guardar Día / Piso'}
+          </button>
+          <button type="button" onClick={() => window.print()}>🖨 Imprimir</button>
           <button type="button" onClick={() => setMostrarModalAmenidades(false)}>Cerrar</button>
         </div>
       </div>
