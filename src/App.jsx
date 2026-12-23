@@ -208,14 +208,13 @@ const cargarAmenidadesDiaPiso = async (piso, fecha) => {
   setCargandoAmenidades(true);
   setEstadoGuardadoAmenidades('');
   try {
-    const { data, error } = await supabase
-      .from('reportes_amenidades_piso')
-      .select('*')
-      .eq('piso', String(piso))
-      .eq('fecha', fecha)
-      .maybeSingle();
+    const res = await supabase.from('reportes_amenidades_piso').select('*');
+    if (res?.error) throw res.error;
 
-    if (error) throw error;
+    const filas = Array.isArray(res?.data) ? res.data : [];
+    const data = filas.find(
+      (r) => String(r.piso) === String(piso) && String(r.fecha).slice(0, 10) === String(fecha)
+    );
 
     const vacia = construirMatrizVacia(piso);
     if (data?.consumos && typeof data.consumos === 'object') {
@@ -236,59 +235,6 @@ const cargarAmenidadesDiaPiso = async (piso, fecha) => {
   }
 };
 
-const cambiarCantidadAmenidad = (hab, key, valor) => {
-  const num = Math.max(0, parseInt(valor, 10) || 0);
-  setMatrizAmenidades((prev) => ({
-    ...prev,
-    [hab]: {
-      ...(prev[hab] || {}),
-      [key]: num
-    }
-  }));
-  setEstadoGuardadoAmenidades('Cambios sin guardar');
-};
-
-const guardarAmenidadesDiaPiso = async () => {
-  setGuardandoAmenidades(true);
-  setEstadoGuardadoAmenidades('');
-  try {
-    const payload = {
-      piso: String(pisoAmenidades),
-      fecha: fechaAmenidades,
-      asistente: asistenteAmenidades.trim(),
-      consumos: matrizAmenidades,
-      observaciones: obsAmenidades.trim(),
-      updated_at: new Date().toISOString()
-    };
-
-    const { error } = await supabase
-      .from('reportes_amenidades_piso')
-      .upsert(payload, { onConflict: 'piso,fecha' });
-
-    if (error) throw error;
-    setEstadoGuardadoAmenidades(`Guardado (${fechaAmenidades} · Piso ${pisoAmenidades})`);
-  } catch (err) {
-    console.error('Error guardando amenidades:', err);
-    alert(`No se pudo guardar: ${err.message || err}`);
-  } finally {
-    setGuardandoAmenidades(false);
-  }
-};
-
-const calcularRangoReporte = (tipo, fechaBase) => {
-  const base = new Date(`${fechaBase}T12:00:00`);
-  const fin = new Date(base);
-  const inicio = new Date(base);
-
-  if (tipo === 'semana') {
-    inicio.setDate(base.getDate() - 6);
-  } else if (tipo === 'mes') {
-    inicio.setDate(1);
-  }
-  const toISO = (d) => d.toISOString().split('T')[0];
-  return { desde: toISO(inicio), hasta: toISO(fin) };
-};
-
 const generarReporteConsumoAmenidades = async (
   tipo = tipoReporteAmenidades,
   alcance = alcanceConsolidadoAmenidades
@@ -300,25 +246,23 @@ const generarReporteConsumoAmenidades = async (
   setMostrarConsolidadoAmenidades(true);
 
   try {
-    let query = supabase
-      .from('reportes_amenidades_piso')
-      .select('piso, fecha, consumos')
-      .gte('fecha', desde)
-      .lte('fecha', hasta);
+    const res = await supabase.from('reportes_amenidades_piso').select('*');
+    if (res?.error) throw res.error;
 
-    if (alcance === 'piso') {
-      query = query.eq('piso', String(pisoAmenidades));
-    }
-
-    const { data, error } = await query;
-    if (error) throw error;
+    const filasDB = (Array.isArray(res?.data) ? res.data : []).filter((row) => {
+      const f = String(row.fecha || '').slice(0, 10);
+      const enRango = f >= desde && f <= hasta;
+      if (!enRango) return false;
+      if (alcance === 'piso') return String(row.piso) === String(pisoAmenidades);
+      return true;
+    });
 
     const totales = {};
     ARTICULOS_AMENIDADES.forEach((art) => {
       totales[art.key] = { key: art.key, label: art.label, total: 0, registros: 0 };
     });
 
-    (data || []).forEach((row) => {
+    filasDB.forEach((row) => {
       const consumos = row.consumos || {};
       Object.values(consumos).forEach((habObj) => {
         if (!habObj || typeof habObj !== 'object') return;
@@ -337,7 +281,7 @@ const generarReporteConsumoAmenidades = async (
     setFilasConsolidadoAmenidades(filas);
   } catch (err) {
     console.error('Error generando reporte:', err);
-    alert(`Error al generar reporte: ${err.message || err}`);
+    alert(`Error al generar reporte: ${err?.message || err}`);
   } finally {
     setCargandoConsolidadoAmenidades(false);
   }
