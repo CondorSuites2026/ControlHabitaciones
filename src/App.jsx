@@ -220,12 +220,18 @@ const cargarAmenidadesDiaPiso = async (piso, fecha) => {
   setCargandoAmenidades(true);
   setEstadoGuardadoAmenidades('');
   try {
-    const res = await supabase.from('reportes_amenidades_piso').select('*');
-    if (res?.error) throw res.error;
+    const res = await fetch(`${supabaseUrl}/rest/v1/reportes_amenidades_piso?select=*`, {
+      method: 'GET',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`
+      }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const filas = await res.json();
 
-    const filas = Array.isArray(res?.data) ? res.data : [];
-    const data = filas.find(
-      (r) => String(r.piso) === String(piso) && String(r.fecha).slice(0, 10) === String(fecha)
+    const data = (Array.isArray(filas) ? filas : []).find(
+      (r) => String(r.piso) === String(piso) && String(r.fecha || '').slice(0, 10) === String(fecha)
     );
 
     const vacia = construirMatrizVacia(piso);
@@ -283,10 +289,17 @@ const generarReporteConsumoAmenidades = async (
   setMostrarConsolidadoAmenidades(true);
 
   try {
-    const res = await supabase.from('reportes_amenidades_piso').select('*');
-    if (res?.error) throw res.error;
+    const res = await fetch(`${supabaseUrl}/rest/v1/reportes_amenidades_piso?select=*`, {
+      method: 'GET',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`
+      }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
 
-    const filasDB = (Array.isArray(res?.data) ? res.data : []).filter((row) => {
+    const filasDB = (Array.isArray(data) ? data : []).filter((row) => {
       const f = String(row.fecha || '').slice(0, 10);
       const enRango = f >= desde && f <= hasta;
       if (!enRango) return false;
@@ -744,10 +757,17 @@ useEffect(() => {
   setMostrarConsolidadoAmenidades(true);
 
   try {
-    const res = await supabase.from('reportes_amenidades_piso').select('*');
-    if (res?.error) throw res.error;
+    const res = await fetch(`${supabaseUrl}/rest/v1/reportes_amenidades_piso?select=*`, {
+      method: 'GET',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`
+      }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
 
-    const registros = (Array.isArray(res?.data) ? res.data : []).filter((reg) => {
+    const registros = (Array.isArray(data) ? data : []).filter((reg) => {
       const f = String(reg.fecha || '').slice(0, 10);
       if (f < desde || f > hasta) return false;
       if (alcanceRef === 'piso') return String(reg.piso) === String(pisoRef);
