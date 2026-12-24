@@ -328,46 +328,42 @@ const guardarAmenidadesDiaPiso = async () => {
   setGuardandoAmenidades(true);
   setEstadoGuardadoAmenidades('');
   try {
+    const pisoNum = Number(pisoAmenidades);
+    const fechaISO = String(fechaAmenidades || hoyISO).slice(0, 10);
+
     const payload = {
-      piso: String(pisoAmenidades),
-      fecha: fechaAmenidades,
-      asistente: (asistenteAmenidades || '').trim(),
-      consumos: matrizAmenidades || {},
-      observaciones: (obsAmenidades || '').trim(),
-      updated_at: new Date().toISOString()
+      piso: pisoNum,
+      fecha: fechaISO,
+      consumos: matrizAmenidades || {}
     };
 
-    const client = typeof supabase !== 'undefined' ? supabase : qi;
-    const tabla = client.from('reportes_amenidades_piso');
-
-    if (typeof tabla.upsert === 'function') {
-      const { error } = await tabla.upsert(payload, { onConflict: 'piso,fecha' });
-      if (error) throw error;
-    } else {
-      const resLectura = await tabla.select('*');
-      if (resLectura?.error) throw resLectura.error;
-      const filas = Array.isArray(resLectura?.data) ? resLectura.data : [];
-      const existente = filas.find(
-        (r) =>
-          String(r.piso) === String(pisoAmenidades) &&
-          String(r.fecha || '').slice(0, 10) === String(fechaAmenidades)
-      );
-
-      if (existente && typeof tabla.update === 'function') {
-        const { error } = await tabla.update(payload).eq('id', existente.id);
-        if (error) throw error;
-      } else if (typeof tabla.insert === 'function') {
-        const { error } = await tabla.insert(payload);
-        if (error) throw error;
-      } else {
-        throw new Error('El cliente de BD no soporta upsert, update ni insert');
-      }
+    if (!supabaseUrl || !supabaseAnonKey) {
+      throw new Error('Falta configurar VITE_SUPABASE_URL o VITE_SUPABASE_ANON_KEY en Vercel/env.');
     }
 
-    setEstadoGuardadoAmenidades(`Guardado (${fechaAmenidades} · Piso ${pisoAmenidades})`);
+    const endpoint = `${supabaseUrl}/rest/v1/reportes_amenidades_piso?on_conflict=piso,fecha`;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=representation'
+      },
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+      const textoErr = await res.text();
+      throw new Error(`HTTP ${res.status}: ${textoErr || 'Error al guardar en Supabase'}`);
+    }
+
+    setEstadoGuardadoAmenidades(`Guardado (${fechaISO} · Piso ${pisoNum})`);
+    alert(`✅ Amenidades guardadas — Piso ${pisoNum} (${fechaISO})`);
   } catch (err) {
     console.error('Error guardando amenidades:', err);
-    alert(`No se pudo guardar: ${err?.message || err}`);
+    setEstadoGuardadoAmenidades('Error al guardar');
+    alert(`❌ No se pudo guardar: ${err?.message || err}`);
   } finally {
     setGuardandoAmenidades(false);
   }
